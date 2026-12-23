@@ -11,10 +11,11 @@ export interface Exercise {
 }
 
 export interface Workout {
-  id: string
+ id: string
   user_id: string
   title: string
   category: WorkoutCategory
+  notes: string | null
   created_at: string
 }
 
