@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
-import type { Exercise, ExerciseCategory, WorkoutExercise } from './types/database'
+import type { Exercise, ExerciseCategory, WorkoutCategory, WorkoutExercise } from './types/database'
 import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
 import { WorkoutHistory } from './components/WorkoutHistory'
@@ -13,6 +13,7 @@ type Route = Tab | 'settings'
 interface ActiveTemplate {
   id: string
   title: string
+  category?: WorkoutCategory
   items: (WorkoutExercise & { exercise?: Exercise })[]
 }
 
@@ -372,6 +373,7 @@ export default function App() {
                   setActiveTemplate({
                     id: workout.id,
                     title: workout.title,
+                    category: workout.category,
                     items: workout.items,
                   })
                   setTab('home')

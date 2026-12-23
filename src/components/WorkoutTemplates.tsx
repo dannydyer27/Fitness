@@ -1,8 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
-import type { Exercise, Workout, WorkoutExercise } from '../types/database'
+import type {
+  Exercise,
+  Workout,
+  WorkoutCategory,
+  WorkoutExercise,
+} from '../types/database'
 
-interface TemplateWithItems extends Workout {
+export interface WorkoutWithItems extends Workout {
   items: (WorkoutExercise & { exercise?: Exercise })[]
 }
 
@@ -10,7 +15,7 @@ interface WorkoutTemplatesProps {
   userId: string
   exercises: Exercise[]
   activeWorkoutId: string | null
-  onStartWorkout: (workout: TemplateWithItems) => void
+  onStartWorkout: (workout: WorkoutWithItems) => void
 }
 
 export function WorkoutTemplates({
@@ -19,254 +24,396 @@ export function WorkoutTemplates({
   activeWorkoutId,
   onStartWorkout,
 }: WorkoutTemplatesProps) {
-  const [templates, setTemplates] = useState<TemplateWithItems[]>([])
+  const [workouts, setWorkouts] = useState<WorkoutWithItems[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
   const [title, setTitle] = useState('')
-  const [type, setType] = useState('Strength')
-  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string>('')
-  const [exerciseId, setExerciseId] = useState<string>('')
-  const [targetSets, setTargetSets] = useState(3)
-  const [targetReps, setTargetReps] = useState('8-12')
-  const [status, setStatus] = useState<string | null>(null)
+  const [category, setCategory] = useState<WorkoutCategory>('Strength')
+  const [exerciseId, setExerciseId] = useState('')
+  const [targetSets, setTargetSets] = useState('3')
+  const [targetReps, setTargetReps] = useState('8-10')
+  const [durationSeconds, setDurationSeconds] = useState('30')
+  const [bothSides, setBothSides] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [draftItems, setDraftItems] = useState<
+    {
+      exercise_id: string
+      target_sets: number | null
+      target_reps: string | null
+      duration_seconds: number | null
+      both_sides: boolean
+      notes: string | null
+    }[]
+  >([])
 
   useEffect(() => {
-    if (exercises.length > 0 && !exerciseId) {
+    if (!exerciseId && exercises.length > 0) {
       setExerciseId(exercises[0].id)
     }
   }, [exercises, exerciseId])
 
-  async function loadTemplates() {
-    const { data: workoutsData, error: wErr } = await supabase
-      .from('workouts')
-      .select('id, user_id, title, type, date_scheduled, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-
-    if (wErr) {
-      setStatus(wErr.message)
-      return
+  useEffect(() => {
+    if (category === 'Strength') {
+      setTargetSets((prev) => prev || '3')
+      setTargetReps((prev) => prev || '8-10')
+      setDurationSeconds('')
+    } else if (category === 'Core') {
+      setTargetSets('')
+      setTargetReps((prev) => prev || '10')
+      setDurationSeconds((prev) => prev || '30')
+    } else {
+      setTargetSets('')
+      setTargetReps('')
+      setDurationSeconds((prev) => prev || '45')
     }
-
-    const workoutsList = (workoutsData as Workout[]) ?? []
-    if (workoutsList.length === 0) {
-      setTemplates([])
-      return
-    }
-
-    const ids = workoutsList.map((w) => w.id)
-    const { data: itemsData, error: iErr } = await supabase
-      .from('workout_exercises')
-      .select('id, workout_id, exercise_id, order_index, target_sets, target_reps')
-      .in('workout_id', ids)
-      .order('order_index', { ascending: true })
-
-    if (iErr) {
-      setStatus(iErr.message)
-      return
-    }
-
-    const exerciseMap = new Map(exercises.map((e) => [e.id, e]))
-    const grouped = new Map<string, (WorkoutExercise & { exercise?: Exercise })[]>()
-    for (const row of (itemsData as WorkoutExercise[]) ?? []) {
-      const list = grouped.get(row.workout_id) ?? []
-      list.push({ ...row, exercise: exerciseMap.get(row.exercise_id) })
-      grouped.set(row.workout_id, list)
-    }
-
-    const merged: TemplateWithItems[] = workoutsList.map((w) => ({
-      ...w,
-      items: grouped.get(w.id) ?? [],
-    }))
-
-    setTemplates(merged)
-    if (!selectedWorkoutId && merged[0]) {
-      setSelectedWorkoutId(merged[0].id)
-    }
-  }
+    setDraftItems([])
+  }, [category])
 
   useEffect(() => {
-    loadTemplates()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, exercises.length])
+    let active = true
+    async function load() {
+      setLoading(true)
+      setError(null)
+
+      const { data: workoutRows, error: wErr } = await supabase
+        .from('workouts')
+        .select('id, user_id, title, category, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+
+      if (wErr) {
+        if (active) {
+          setError(wErr.message)
+          setLoading(false)
+        }
+        return
+      }
+
+      const ids = (workoutRows ?? []).map((w) => w.id)
+      let itemsByWorkout = new Map<string, WorkoutExercise[]>()
+
+      if (ids.length > 0) {
+        const { data: itemRows, error: iErr } = await supabase
+          .from('workout_exercises')
+          .select(
+            'id, workout_id, exercise_id, order_index, target_sets, target_reps, duration_seconds, both_sides, notes'
+          )
+          .in('workout_id', ids)
+          .order('order_index', { ascending: true })
+
+        if (iErr) {
+          if (active) {
+            setError(iErr.message)
+            setLoading(false)
+          }
+          return
+        }
+
+        for (const row of (itemRows as WorkoutExercise[]) ?? []) {
+          const list = itemsByWorkout.get(row.workout_id) ?? []
+          list.push(row)
+          itemsByWorkout.set(row.workout_id, list)
+        }
+      }
+
+      const exerciseMap = new Map(exercises.map((e) => [e.id, e]))
+      const hydrated: WorkoutWithItems[] = ((workoutRows as Workout[]) ?? []).map((w) => ({
+        ...w,
+        category: (w.category as WorkoutCategory) ?? 'Strength',
+        items: (itemsByWorkout.get(w.id) ?? []).map((item) => ({
+          ...item,
+          exercise: exerciseMap.get(item.exercise_id),
+        })),
+      }))
+
+      if (active) {
+        setWorkouts(hydrated)
+        setLoading(false)
+      }
+    }
+
+    load()
+    return () => {
+      active = false
+    }
+  }, [userId, exercises])
+
+  function handleAddDraftItem() {
+    if (!exerciseId) return
+
+    const parsedSets =
+      category === 'Strength' ? Math.max(1, Number(targetSets) || 3) : null
+    const parsedReps =
+      category === 'Yoga' ? null : targetReps.trim() || null
+    const parsedDuration =
+      category === 'Strength'
+        ? null
+        : Math.max(1, Number(durationSeconds) || 30)
+
+    if (category === 'Strength' && !parsedReps) {
+      setError('Strength workouts require target reps.')
+      return
+    }
+    if (category === 'Core' && !parsedReps && !parsedDuration) {
+      setError('Core workouts require reps or duration in seconds.')
+      return
+    }
+    if (category === 'Yoga' && !parsedDuration) {
+      setError('Yoga workouts require duration in seconds.')
+      return
+    }
+
+    setError(null)
+    setDraftItems((prev) => [
+      ...prev,
+      {
+        exercise_id: exerciseId,
+        target_sets: parsedSets,
+        target_reps: parsedReps,
+        duration_seconds: parsedDuration,
+        both_sides: bothSides,
+        notes: notes.trim() || null,
+      },
+    ])
+    setNotes('')
+  }
 
   async function handleCreateTemplate(e: FormEvent) {
     e.preventDefault()
-    if (!title.trim()) return
+    if (!title.trim() || draftItems.length === 0) {
+      setError('Add a workout title and at least one exercise.')
+      return
+    }
 
-    const { data, error } = await supabase
+    setError(null)
+    const { data: createdWorkout, error: wErr } = await supabase
       .from('workouts')
       .insert({
         user_id: userId,
         title: title.trim(),
-        type: type.trim() || null,
+        category,
       })
-      .select('id, user_id, title, type, date_scheduled, created_at')
+      .select('id, user_id, title, category, created_at')
       .single()
 
-    if (error) {
-      setStatus(error.message)
+    if (wErr || !createdWorkout) {
+      setError(wErr?.message ?? 'Failed to create workout.')
       return
     }
 
+    const payload = draftItems.map((item, idx) => ({
+      workout_id: createdWorkout.id,
+      exercise_id: item.exercise_id,
+      order_index: idx + 1,
+      target_sets: item.target_sets,
+      target_reps: item.target_reps,
+      duration_seconds: item.duration_seconds,
+      both_sides: item.both_sides,
+      notes: item.notes,
+    }))
+
+    const { data: insertedItems, error: iErr } = await supabase
+      .from('workout_exercises')
+      .insert(payload)
+      .select(
+        'id, workout_id, exercise_id, order_index, target_sets, target_reps, duration_seconds, both_sides, notes'
+      )
+
+    if (iErr) {
+      setError(iErr.message)
+      return
+    }
+
+    const exerciseMap = new Map(exercises.map((ex) => [ex.id, ex]))
+    const hydrated: WorkoutWithItems = {
+      ...(createdWorkout as Workout),
+      items: ((insertedItems as WorkoutExercise[]) ?? []).map((item) => ({
+        ...item,
+        exercise: exerciseMap.get(item.exercise_id),
+      })),
+    }
+
+    setWorkouts((prev) => [hydrated, ...prev])
     setTitle('')
-    setSelectedWorkoutId((data as Workout).id)
-    setStatus('Template created.')
-    await loadTemplates()
+    setDraftItems([])
   }
 
-  async function handleAddExerciseToTemplate(e: FormEvent) {
-    e.preventDefault()
-    if (!selectedWorkoutId || !exerciseId) return
-
-    const current = templates.find((t) => t.id === selectedWorkoutId)
-    const nextOrder = current ? current.items.length : 0
-
-    const { error } = await supabase.from('workout_exercises').insert({
-      workout_id: selectedWorkoutId,
-      exercise_id: exerciseId,
-      order_index: nextOrder,
-      target_sets: targetSets,
-      target_reps: targetReps.trim() || null,
-    })
-
-    if (error) {
-      setStatus(error.message)
-      return
-    }
-
-    setStatus('Exercise added to template.')
-    await loadTemplates()
-  }
+  const exerciseMap = new Map(exercises.map((ex) => [ex.id, ex.name]))
 
   return (
-    <section className="space-y-4">
-      <div className="grid md:grid-cols-2 gap-4">
-        <form
-          onSubmit={handleCreateTemplate}
-          className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3"
-        >
-          <h3 className="font-semibold text-white">New Workout Template</h3>
-          <input
-            type="text"
-            required
-            placeholder="e.g. Upper Body A"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            placeholder="Type (Strength, Mobility, Hybrid)"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            className="w-full rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
-          >
-            Create template
-          </button>
-        </form>
-
-        <form
-          onSubmit={handleAddExerciseToTemplate}
-          className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3"
-        >
-          <h3 className="font-semibold text-white">Add Exercise to Template</h3>
+    <div className="space-y-4">
+      <form onSubmit={handleCreateTemplate} className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">New workout template</h2>
           <select
-            value={selectedWorkoutId}
-            onChange={(e) => setSelectedWorkoutId(e.target.value)}
-            className="w-full rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as WorkoutCategory)}
+            className="rounded-lg border border-orange-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
           >
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title}
-              </option>
-            ))}
+            <option value="Strength">Strength (sets + reps)</option>
+            <option value="Core">Core (reps or time)</option>
+            <option value="Yoga">Yoga (time only)</option>
           </select>
+        </div>
+
+        <input
+          type="text"
+          required
+          placeholder="Template title (e.g. Base Workout)"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
+        />
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <select
             value={exerciseId}
             onChange={(e) => setExerciseId(e.target.value)}
-            className="w-full rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+            className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
           >
             {exercises.map((ex) => (
               <option key={ex.id} value={ex.id}>
-                {ex.name} ({ex.category})
+                {ex.name}
               </option>
             ))}
           </select>
-          <div className="grid grid-cols-2 gap-2">
+
+          {category === 'Strength' && (
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                min={1}
+                placeholder="Sets"
+                value={targetSets}
+                onChange={(e) => setTargetSets(e.target.value)}
+                className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+              <input
+                type="text"
+                placeholder="Reps (e.g. 8-10)"
+                value={targetReps}
+                onChange={(e) => setTargetReps(e.target.value)}
+                className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+          )}
+
+          {category === 'Core' && (
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Reps (opt)"
+                value={targetReps}
+                onChange={(e) => setTargetReps(e.target.value)}
+                className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+              <input
+                type="number"
+                min={1}
+                placeholder="Secs (opt)"
+                value={durationSeconds}
+                onChange={(e) => setDurationSeconds(e.target.value)}
+                className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+          )}
+
+          {category === 'Yoga' && (
             <input
               type="number"
               min={1}
-              value={targetSets}
-              onChange={(e) => setTargetSets(Number(e.target.value))}
-              placeholder="Sets"
-              className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              placeholder="Duration (secs)"
+              value={durationSeconds}
+              onChange={(e) => setDurationSeconds(e.target.value)}
+              className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
             />
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <input
+            type="text"
+            placeholder="Notes (optional)"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
+          />
+          <label className="flex items-center gap-1.5 text-xs text-slate-700">
             <input
-              type="text"
-              value={targetReps}
-              onChange={(e) => setTargetReps(e.target.value)}
-              placeholder="Reps (e.g. 8-12 or 45s)"
-              className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              type="checkbox"
+              checked={bothSides}
+              onChange={(e) => setBothSides(e.target.checked)}
+              className="rounded border-orange-300"
             />
-          </div>
+            Both sides
+          </label>
           <button
-            type="submit"
-            disabled={!selectedWorkoutId || !exerciseId}
-            className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            type="button"
+            onClick={handleAddDraftItem}
+            className="rounded-lg border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
           >
-            Add to template
+            + Add
           </button>
-        </form>
-      </div>
+        </div>
 
-      {status && <p className="text-xs text-emerald-400">{status}</p>}
+        {draftItems.length > 0 && (
+          <ul className="divide-y divide-orange-200 rounded-xl border border-orange-200 bg-white text-xs">
+            {draftItems.map((item, idx) => (
+              <li
+                key={`${item.exercise_id}-${idx}`}
+                className="flex items-center justify-between px-3 py-2"
+              >
+                <span className="font-medium text-slate-900">
+                  {idx + 1}. {exerciseMap.get(item.exercise_id) ?? item.exercise_id}
+                </span>
+                <span className="text-slate-600">
+                  {item.target_sets ? `${item.target_sets}×` : ''}
+                  {item.target_reps ? `${item.target_reps} reps` : ''}
+                  {item.duration_seconds ? ` ${item.duration_seconds}s` : ''}
+                  {item.both_sides ? ' · both sides' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
 
-      <div className="space-y-3">
-        {templates.map((t) => (
-          <div
-            key={t.id}
-            className="rounded-lg border border-slate-800 bg-slate-900 p-4 flex flex-wrap items-start justify-between gap-4"
-          >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h4 className="font-semibold text-white">{t.title}</h4>
-                {t.type && (
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                    {t.type}
-                  </span>
-                )}
-              </div>
-              {t.items.length === 0 ? (
-                <p className="text-xs text-slate-400">No exercises attached yet.</p>
-              ) : (
-                <ol className="list-decimal list-inside text-xs text-slate-300 space-y-0.5">
-                  {t.items.map((item) => (
-                    <li key={item.id}>
-                      {item.exercise?.name ?? item.exercise_id} — {item.target_sets ?? '?'} ×{' '}
-                      {item.target_reps ?? '?'}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
+        <button
+          type="submit"
+          className="w-full rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-orange-600"
+        >
+          Save template
+        </button>
+      </form>
 
-            <button
-              type="button"
-              onClick={() => onStartWorkout(t)}
-              className={`rounded px-3 py-1.5 text-sm font-medium ${
-                activeWorkoutId === t.id
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-emerald-600 text-white hover:bg-emerald-500'
-              }`}
+      {error && <p className="text-xs text-red-700">{error}</p>}
+
+      {loading ? (
+        <p className="text-xs text-slate-600">Loading templates...</p>
+      ) : (
+        <div className="space-y-2 pt-2">
+          {workouts.map((w) => (
+            <div
+              key={w.id}
+              className="flex items-center justify-between rounded-xl border border-orange-200 bg-white p-3"
             >
-              {activeWorkoutId === t.id ? 'Active session' : 'Start workout'}
-            </button>
-          </div>
-        ))}
-      </div>
-    </section>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">{w.title}</p>
+                <p className="text-xs text-slate-600">
+                  {w.category} · {w.items.length} exercises
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onStartWorkout(w)}
+                className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600"
+              >
+                {activeWorkoutId === w.id ? 'Active' : 'Start'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

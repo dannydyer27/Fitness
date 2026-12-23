@@ -1,5 +1,5 @@
 export type ExerciseCategory = 'Weights' | 'Core' | 'Yoga'
-export type StravaActivityType = 'Run' | 'Swim'
+export type WorkoutCategory = 'Strength' | 'Core' | 'Yoga'
 
 export interface Exercise {
   id: string
@@ -14,8 +14,7 @@ export interface Workout {
   id: string
   user_id: string
   title: string
-  type: string | null
-  date_scheduled: string | null
+  category: WorkoutCategory
   created_at: string
 }
 
@@ -26,6 +25,10 @@ export interface WorkoutExercise {
   order_index: number
   target_sets: number | null
   target_reps: string | null
+  duration_seconds: number | null
+  both_sides: boolean
+  notes: string | null
+  exercise?: Exercise
 }
 
 export interface WorkoutLog {
@@ -37,6 +40,7 @@ export interface WorkoutLog {
   reps: number | null
   weight_kg: number | null
   duration_seconds: number | null
+  both_sides: boolean
   completed_at: string
 }
 
@@ -44,7 +48,7 @@ export interface StravaActivity {
   strava_id: number
   user_id: string
   name: string
-  type: StravaActivityType
+  type: 'Run' | 'Swim' | string
   distance_m: number | null
   moving_time_s: number | null
   average_pace: number | null
