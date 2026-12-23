@@ -1,0 +1,326 @@
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import type { Exercise, StravaActivity, WorkoutLog } from '../types/database'
+
+interface WorkoutHistoryProps {
+  userId: string
+  exercises: Exercise[]
+  onRepeatWorkout: (workoutId: string | null) => void
+  onDetailChange?: (isOpen: boolean) => void
+}
+
+type HistoryItem =
+  | {
+      kind: 'strength'
+      id: string
+      dateKey: string
+      timestamp: string
+      title: string
+      workoutId: string | null
+      logs: WorkoutLog[]
+    }
+  | {
+      kind: 'strava'
+      id: string
+      dateKey: string
+      timestamp: string
+      activity: StravaActivity
+    }
+
+function formatPace(activity: StravaActivity) {
+  if (!activity.average_pace) return null
+  const mins = Math.floor(activity.average_pace / 60)
+  const secs = Math.round(activity.average_pace % 60)
+  const unit = activity.type === 'Run' ? '/km' : '/100m'
+  return `${mins}:${String(secs).padStart(2, '0')}${unit}`
+}
+
+export function WorkoutHistory({
+  userId,
+  exercises,
+  onRepeatWorkout,
+  onDetailChange,
+}: WorkoutHistoryProps) {
+  const [logs, setLogs] = useState<WorkoutLog[]>([])
+  const [activities, setActivities] = useState<StravaActivity[]>([])
+  const [filter, setFilter] = useState<'all' | 'strength' | 'Run' | 'Swim'>('all')
+  const [selected, setSelected] = useState<HistoryItem | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const exerciseMap = useMemo(
+    () => new Map(exercises.map((e) => [e.id, e.name])),
+    [exercises]
+  )
+
+  useEffect(() => {
+    onDetailChange?.(selected !== null)
+  }, [selected, onDetailChange])
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoading(true)
+      const [logsRes, stravaRes] = await Promise.all([
+        supabase
+          .from('workout_logs')
+          .select(
+            'id, user_id, workout_id, exercise_id, set_number, reps, weight_kg, duration_seconds, completed_at'
+          )
+          .eq('user_id', userId)
+          .order('completed_at', { ascending: false })
+          .limit(200),
+        supabase
+          .from('strava_activities')
+          .select(
+            'strava_id, user_id, name, type, distance_m, moving_time_s, average_pace, start_date, synced_at'
+          )
+          .eq('user_id', userId)
+          .order('start_date', { ascending: false })
+          .limit(50),
+      ])
+      if (cancelled) return
+      if (!logsRes.error) setLogs((logsRes.data as WorkoutLog[]) ?? [])
+      if (!stravaRes.error) setActivities((stravaRes.data as StravaActivity[]) ?? [])
+      setLoading(false)
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  const items = useMemo<HistoryItem[]>(() => {
+    const grouped = new Map<string, WorkoutLog[]>()
+    for (const row of logs) {
+      const day = row.completed_at.slice(0, 10)
+      const key = `${day}::${row.workout_id ?? 'freestyle'}`
+      const bucket = grouped.get(key) ?? []
+      bucket.push(row)
+      grouped.set(key, bucket)
+    }
+
+    const strengthItems: HistoryItem[] = Array.from(grouped.entries()).map(
+      ([key, rows]) => {
+        const [day, workoutKey] = key.split('::')
+        const latest = rows[0]?.completed_at ?? `${day}T00:00:00Z`
+        return {
+          kind: 'strength',
+          id: key,
+          dateKey: day,
+          timestamp: latest,
+          title: workoutKey === 'freestyle' ? 'Freestyle Session' : 'Workout Session',
+          workoutId: workoutKey === 'freestyle' ? null : workoutKey,
+          logs: rows,
+        }
+      }
+    )
+
+    const stravaItems: HistoryItem[] = activities.map((a) => ({
+      kind: 'strava',
+      id: String(a.strava_id),
+      dateKey: a.start_date.slice(0, 10),
+      timestamp: a.start_date,
+      activity: a,
+    }))
+
+    return [...strengthItems, ...stravaItems]
+      .filter((item) => {
+        if (filter === 'all') return true
+        if (filter === 'strength') return item.kind === 'strength'
+        return item.kind === 'strava' && item.activity.type === filter
+      })
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+  }, [logs, activities, filter])
+
+  async function handleDeleteLog(logId: string) {
+    const { error } = await supabase
+      .from('workout_logs')
+      .delete()
+      .eq('id', logId)
+      .eq('user_id', userId)
+    if (error) return
+
+    setLogs((prev) => prev.filter((r) => r.id !== logId))
+    setSelected((prev) => {
+      if (!prev || prev.kind !== 'strength') return prev
+      const remaining = prev.logs.filter((r) => r.id !== logId)
+      return remaining.length ? { ...prev, logs: remaining } : null
+    })
+  }
+
+  // Full-screen replacement detail view
+  if (selected) {
+    return (
+      <section className="min-h-[calc(100dvh-4rem)] space-y-4 pb-8">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <button
+            type="button"
+            onClick={() => setSelected(null)}
+            className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            <span>←</span>
+            <span>History</span>
+          </button>
+          <span className="text-xs font-mono text-slate-400">{selected.dateKey}</span>
+        </div>
+
+        {selected.kind === 'strava' ? (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-white">{selected.activity.name}</h2>
+              <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-xs font-medium text-orange-300">
+                {selected.activity.type}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-slate-950 p-3">
+                <p className="text-[11px] text-slate-400">Distance</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+                  {selected.activity.distance_m != null
+                    ? `${(selected.activity.distance_m / 1000).toFixed(2)} km`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-950 p-3">
+                <p className="text-[11px] text-slate-400">Time</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+                  {selected.activity.moving_time_s != null
+                    ? `${Math.round(selected.activity.moving_time_s / 60)} min`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-950 p-3">
+                <p className="text-[11px] text-slate-400">Pace</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+                  {formatPace(selected.activity) ?? '—'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div>
+                <h2 className="text-lg font-semibold text-white">{selected.title}</h2>
+                <p className="text-xs text-slate-400">{selected.logs.length} logged sets</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onRepeatWorkout(selected.workoutId)}
+                className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+              >
+                Repeat
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
+              {selected.logs.map((row) => (
+                <div
+                  key={row.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                >
+                  <div>
+                    <p className="font-medium text-white">
+                      {exerciseMap.get(row.exercise_id) ?? row.exercise_id}
+                    </p>
+                    <p className="text-xs text-slate-400">Set #{row.set_number}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-xs text-slate-200 tabular-nums">
+                      {[
+                        row.weight_kg != null ? `${row.weight_kg} kg` : null,
+                        row.reps != null ? `${row.reps} reps` : null,
+                        row.duration_seconds != null ? `${row.duration_seconds}s` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' × ') || 'Done'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteLog(row.id)}
+                      className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  return (
+    <section className="space-y-4 pb-24">
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {(
+          [
+            ['all', 'All'],
+            ['strength', 'Strength'],
+            ['Run', 'Runs'],
+            ['Swim', 'Swims'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setFilter(key)}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium ${
+              filter === key
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-900 text-slate-300 border border-slate-800'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-slate-400">Loading history...</p>
+      ) : items.length === 0 ? (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center text-sm text-slate-400">
+          No logged workouts or Strava activities yet.
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {items.map((item) => (
+            <button
+              key={`${item.kind}-${item.id}`}
+              type="button"
+              onClick={() => setSelected(item)}
+              className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-4 text-left hover:border-slate-700 active:scale-[0.99] transition"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-white">
+                    {item.kind === 'strava' ? item.activity.name : item.title}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      item.kind === 'strava'
+                        ? 'bg-orange-500/20 text-orange-300'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    {item.kind === 'strava' ? item.activity.type : 'Strength'}
+                  </span>
+                </div>
+                <span className="text-slate-400 text-sm">›</span>
+              </div>
+              <p className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
+                {item.dateKey}
+                {item.kind === 'strava' && item.activity.distance_m != null
+                  ? ` · ${(item.activity.distance_m / 1000).toFixed(2)} km`
+                  : ''}
+                {item.kind === 'strength' ? ` · ${item.logs.length} sets` : ''}
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}

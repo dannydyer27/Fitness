@@ -4,14 +4,23 @@ import { supabase } from './lib/supabase'
 import type { Exercise, ExerciseCategory, WorkoutExercise } from './types/database'
 import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
+import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
 
-type Tab = 'logger' | 'templates' | 'exercises' | 'strava'
+type Tab = 'home' | 'history' | 'builder'
+type Route = Tab | 'settings'
 
 interface ActiveTemplate {
   id: string
   title: string
   items: (WorkoutExercise & { exercise?: Exercise })[]
+}
+
+function getInitials(email?: string | null) {
+  if (!email) return 'U'
+  const local = email.split('@')[0] ?? 'U'
+  const parts = local.split(/[._-]/).filter(Boolean)
+  return (parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}` : local.slice(0, 2)).toUpperCase()
 }
 
 export default function App() {
@@ -21,8 +30,11 @@ export default function App() {
   const [password, setPassword] = useState('')
   const [authMessage, setAuthMessage] = useState<string | null>(null)
 
-  const [tab, setTab] = useState<Tab>('logger')
+  const [tab, setTab] = useState<Tab>('home')
+  const [route, setRoute] = useState<Route>('home')
+  const [historyDetailOpen, setHistoryDetailOpen] = useState(false)
   const [activeTemplate, setActiveTemplate] = useState<ActiveTemplate | null>(null)
+  const [loggerOpen, setLoggerOpen] = useState(false)
 
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [categoryFilter, setCategoryFilter] = useState<'All' | ExerciseCategory>('All')
@@ -107,6 +119,8 @@ export default function App() {
 
   async function handleSignOut() {
     setActiveTemplate(null)
+    setLoggerOpen(false)
+    setRoute('home')
     await supabase.auth.signOut()
   }
 
@@ -137,66 +151,64 @@ export default function App() {
     setNewMuscleGroup('')
   }
 
+  const hideBottomNav =
+    !session || route === 'settings' || (tab === 'history' && historyDetailOpen)
+
+  const headerTitle =
+    route === 'settings'
+      ? 'Settings'
+      : tab === 'home'
+        ? 'Home'
+        : tab === 'history'
+          ? 'History'
+          : 'Builder'
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white">MD Fitness</h1>
-            <p className="text-sm text-slate-400">
-              {session
-                ? `Signed in as ${session.user.email}`
-                : 'Sign in to create templates and log sets'}
-            </p>
-          </div>
-
+    <div className="min-h-dvh bg-slate-950 text-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+        <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
-            {session && (
-              <nav className="flex rounded-lg bg-slate-900 border border-slate-800 p-1">
-                {(
-                  [
-                    ['logger', 'Logger'],
-    ['templates', 'Templates'],
-    ['exercises', 'Exercises'],
-    ['strava', 'Strava'],
-  ] as const
-).map(([key, label]) => (
-  <button
-    key={key}
-    type="button"
-    onClick={() => setTab(key)}
-    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-      tab === key
-        ? 'bg-emerald-600 text-white'
-        : 'text-slate-300 hover:text-white'
-    }`}
-  >
-    {label}
-  </button>
-))}
-              </nav>
-            )}
-
-            {session && (
+            {route === 'settings' && (
               <button
                 type="button"
-                onClick={handleSignOut}
-                className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-200 hover:bg-slate-700"
+                onClick={() => setRoute(tab)}
+                aria-label="Back"
+                className="rounded-full p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
               >
-                Sign out
+                ←
               </button>
             )}
+            <div>
+              <h1 className="text-base font-semibold text-white">{headerTitle}</h1>
+              {!session && (
+                <p className="text-xs text-slate-400">MD Fitness · Sign in to continue</p>
+              )}
+            </div>
           </div>
-        </header>
 
+          {session && (
+            <button
+              type="button"
+              onClick={() => setRoute('settings')}
+              aria-label="Open settings"
+              title="Settings & Strava"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-xs font-semibold text-white ring-1 ring-emerald-400/40 hover:bg-emerald-500"
+            >
+              {getInitials(session.user.email)}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-md space-y-4 px-4 pt-4 pb-24">
         {authMessage && (
-          <div className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-emerald-300">
+          <div className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-emerald-300">
             {authMessage}
           </div>
         )}
 
         {error && (
-          <div className="rounded-lg border border-red-500/50 bg-red-950/50 p-3 text-sm text-red-200">
+          <div className="rounded-xl border border-red-500/50 bg-red-950/50 p-3 text-sm text-red-200">
             {error}
           </div>
         )}
@@ -207,17 +219,17 @@ export default function App() {
           <div className="space-y-6">
             <form
               onSubmit={handleSignIn}
-              className="rounded-lg border border-slate-800 bg-slate-900 p-5 space-y-3"
+              className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-5"
             >
               <h2 className="font-semibold text-white">Sign in</h2>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-3">
                 <input
                   type="email"
                   required
                   placeholder="Email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 />
                 <input
                   type="password"
@@ -225,20 +237,20 @@ export default function App() {
                   placeholder="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 />
               </div>
               <div className="flex gap-2">
                 <button
                   type="submit"
-                  className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
                 >
                   Sign in
                 </button>
                 <button
                   type="button"
                   onClick={handleSignUp}
-                  className="rounded bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
                 >
                   Sign up
                 </button>
@@ -246,13 +258,13 @@ export default function App() {
             </form>
 
             <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-white">Default Exercise Library</h2>
+              <h2 className="text-base font-semibold text-white">Default Exercise Library</h2>
               {loading ? (
                 <p className="text-sm text-slate-400">Loading exercises...</p>
               ) : (
-                <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-900">
+                <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
                   {exercises.map((ex) => (
-                    <li key={ex.id} className="p-3 text-sm flex justify-between">
+                    <li key={ex.id} className="flex justify-between p-3 text-sm">
                       <span className="font-medium text-white">{ex.name}</span>
                       <span className="text-slate-400">{ex.category}</span>
                     </li>
@@ -261,53 +273,130 @@ export default function App() {
               )}
             </section>
           </div>
-        ) : tab === 'logger' ? (
-          <WorkoutLogger
+        ) : route === 'settings' ? (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div>
+                <p className="text-sm font-medium text-white">{session.user.email}</p>
+                <p className="text-xs text-slate-400">Signed in</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              >
+                Sign out
+              </button>
+            </div>
+
+            <StravaPanel userId={session.user.id} />
+          </section>
+        ) : tab === 'home' ? (
+          <section className="space-y-4">
+            {loggerOpen ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-white">
+                    {activeTemplate ? activeTemplate.title : 'Freestyle Session'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setLoggerOpen(false)}
+                    className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                  >
+                    Minimize
+                  </button>
+                </div>
+                <WorkoutLogger
+                  userId={session.user.id}
+                  exercises={exercises}
+                  activeTemplate={activeTemplate}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white">Start a workout</h2>
+                    <p className="text-xs text-slate-400">
+                      Pick a saved template or start freestyle
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTemplate(null)
+                      setLoggerOpen(true)
+                    }}
+                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    Freestyle
+                  </button>
+                </div>
+
+                <WorkoutTemplates
+                  userId={session.user.id}
+                  exercises={exercises}
+                  activeWorkoutId={activeTemplate?.id ?? null}
+                  onStartWorkout={(workout) => {
+                    setActiveTemplate({
+                      id: workout.id,
+                      title: workout.title,
+                      items: workout.items,
+                    })
+                    setLoggerOpen(true)
+                  }}
+                />
+              </>
+            )}
+          </section>
+        ) : tab === 'history' ? (
+          <WorkoutHistory
             userId={session.user.id}
             exercises={exercises}
-            activeTemplate={activeTemplate}
-          />
-        ) : tab === 'templates' ? (
-          <WorkoutTemplates
-            userId={session.user.id}
-            exercises={exercises}
-            activeWorkoutId={activeTemplate?.id ?? null}
-            onStartWorkout={(workout) => {
-              setActiveTemplate({
-                id: workout.id,
-                title: workout.title,
-                items: workout.items,
-              })
-              setTab('logger')
+            onDetailChange={setHistoryDetailOpen}
+            onRepeatWorkout={() => {
+              setTab('home')
+              setRoute('home')
+              setLoggerOpen(true)
             }}
           />
-          ) : tab === 'strava' ? (
-          <StravaPanel userId={session.user.id} />
         ) : (
           <section className="space-y-4">
-            {/* Existing Exercises tab content */}
-          </section>
-        )}
-        ) : (
-          <section className="space-y-4">
+            <WorkoutTemplates
+              userId={session.user.id}
+              exercises={exercises}
+              activeWorkoutId={activeTemplate?.id ?? null}
+              onStartWorkout={(workout) => {
+                setActiveTemplate({
+                  id: workout.id,
+                  title: workout.title,
+                  items: workout.items,
+                })
+                setTab('home')
+                setRoute('home')
+                setLoggerOpen(true)
+              }}
+            />
+
             <form
               onSubmit={handleAddExercise}
-              className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3"
+              className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4"
             >
               <h2 className="font-semibold text-white">Add custom exercise</h2>
-              <div className="grid sm:grid-cols-3 gap-3">
+              <div className="space-y-3">
                 <input
                   type="text"
                   required
                   placeholder="Exercise name"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 />
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as ExerciseCategory)}
-                  className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 >
                   <option value="Weights">Weights</option>
                   <option value="Core">Core</option>
@@ -318,26 +407,26 @@ export default function App() {
                   placeholder="Muscle group (optional)"
                   value={newMuscleGroup}
                   onChange={(e) => setNewMuscleGroup(e.target.value)}
-                  className="rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 />
               </div>
               <button
                 type="submit"
-                className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
               >
                 Save exercise
               </button>
             </form>
 
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-white">Exercises</h2>
+              <h2 className="text-base font-semibold text-white">Exercises</h2>
               <div className="flex gap-1">
                 {(['All', 'Weights', 'Core', 'Yoga'] as const).map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setCategoryFilter(cat)}
-                    className={`rounded px-2.5 py-1 text-xs ${
+                    className={`rounded-lg px-2.5 py-1 text-xs ${
                       categoryFilter === cat
                         ? 'bg-emerald-600 text-white'
                         : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -352,7 +441,7 @@ export default function App() {
             {loading ? (
               <p className="text-sm text-slate-400">Loading exercises...</p>
             ) : (
-              <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-slate-900">
+              <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
                 {exercises.map((ex) => (
                   <li key={ex.id} className="flex items-center justify-between p-3 text-sm">
                     <span className="font-medium text-white">{ex.name}</span>
@@ -365,8 +454,39 @@ export default function App() {
               </ul>
             )}
           </section>
-        )
-      </div>
-    </main>
+        )}
+      </main>
+
+      {!hideBottomNav && (
+        <nav
+          aria-label="Primary"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-950/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-3">
+            {(
+              [
+                ['home', 'Home'],
+                ['history', 'History'],
+                ['builder', 'Builder'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setTab(key)
+                  setRoute(key)
+                }}
+                className={`py-3 text-xs font-medium transition ${
+                  tab === key ? 'text-emerald-400' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+    </div>
   )
 }
