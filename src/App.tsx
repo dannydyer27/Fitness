@@ -4,8 +4,9 @@ import { supabase } from './lib/supabase'
 import type { Exercise, ExerciseCategory, WorkoutExercise } from './types/database'
 import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
+import { StravaPanel } from './components/StravaPanel'
 
-type Tab = 'logger' | 'templates' | 'exercises'
+type Tab = 'logger' | 'templates' | 'exercises' | 'strava'
 
 interface ActiveTemplate {
   id: string
@@ -155,23 +156,24 @@ export default function App() {
                 {(
                   [
                     ['logger', 'Logger'],
-                    ['templates', 'Templates'],
-                    ['exercises', 'Exercises'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setTab(key)}
-                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                      tab === key
-                        ? 'bg-emerald-600 text-white'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+    ['templates', 'Templates'],
+    ['exercises', 'Exercises'],
+    ['strava', 'Strava'],
+  ] as const
+).map(([key, label]) => (
+  <button
+    key={key}
+    type="button"
+    onClick={() => setTab(key)}
+    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+      tab === key
+        ? 'bg-emerald-600 text-white'
+        : 'text-slate-300 hover:text-white'
+    }`}
+  >
+    {label}
+  </button>
+))}
               </nav>
             )}
 
@@ -279,6 +281,13 @@ export default function App() {
               setTab('logger')
             }}
           />
+          ) : tab === 'strava' ? (
+          <StravaPanel userId={session.user.id} />
+        ) : (
+          <section className="space-y-4">
+            {/* Existing Exercises tab content */}
+          </section>
+        )}
         ) : (
           <section className="space-y-4">
             <form
@@ -356,7 +365,7 @@ export default function App() {
               </ul>
             )}
           </section>
-        )}
+        )
       </div>
     </main>
   )

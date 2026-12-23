@@ -1,0 +1,32 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@deno/installer-shell-setup@*": "0.3.4"
+  },
+  "jsr": {
+    "@deno/installer-shell-setup@0.3.4": {
+      "integrity": "48665d1a737d487cce6874bc97bba70a5aeffa7053aca3f60df93c6fab8963b4"
+    }
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@supabase/supabase-js@^2.121.0",
+        "npm:@tailwindcss/vite@^4.3.5",
+        "npm:@types/node@^26.6.12",
+        "npm:@types/react-dom@^19.3.0",
+        "npm:@types/react@^19.3.4",
+        "npm:@vitejs/devtools-rolldown@~0.9.2",
+        "npm:@vitejs/devtools-vite@~0.9.2",
+        "npm:@vitejs/devtools@~0.9.2",
+        "npm:@vitejs/plugin-react@^6.3.1",
+        "npm:oxlint@^1.98.0",
+        "npm:react-dom@^19.3.1",
+        "npm:react@^19.3.1",
+        "npm:tailwindcss@^4.3.5",
+        "npm:typescript@~7.1.2",
+        "npm:vite@^8.4.5"
+      ]
+    }
+  }
+}
