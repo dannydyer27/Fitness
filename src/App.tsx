@@ -164,8 +164,8 @@ export default function App() {
           : 'Builder'
 
   return (
-    <div className="min-h-dvh bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+    <div className="min-h-dvh bg-white text-slate-900">
+      <header className="sticky top-0 z-20 border-b border-orange-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
             {route === 'settings' && (
@@ -173,15 +173,15 @@ export default function App() {
                 type="button"
                 onClick={() => setRoute(tab)}
                 aria-label="Back"
-                className="rounded-full p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                className="rounded-full p-1.5 text-slate-700 hover:bg-orange-100 hover:text-slate-950"
               >
                 ←
               </button>
             )}
             <div>
-              <h1 className="text-base font-semibold text-white">{headerTitle}</h1>
+              <h1 className="text-base font-semibold text-slate-900">{headerTitle}</h1>
               {!session && (
-                <p className="text-xs text-slate-400">MD Fitness · Sign in to continue</p>
+                <p className="text-xs text-slate-600">MD Fitness · Sign in to continue</p>
               )}
             </div>
           </div>
@@ -192,7 +192,7 @@ export default function App() {
               onClick={() => setRoute('settings')}
               aria-label="Open settings"
               title="Settings & Strava"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-xs font-semibold text-white ring-1 ring-emerald-400/40 hover:bg-emerald-500"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-xs font-semibold text-white ring-2 ring-orange-200 hover:bg-orange-600"
             >
               {getInitials(session.user.email)}
             </button>
@@ -202,26 +202,26 @@ export default function App() {
 
       <main className="mx-auto max-w-md space-y-4 px-4 pt-4 pb-24">
         {authMessage && (
-          <div className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm text-emerald-300">
+          <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-950">
             {authMessage}
           </div>
         )}
 
         {error && (
-          <div className="rounded-xl border border-red-500/50 bg-red-950/50 p-3 text-sm text-red-200">
+          <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">
             {error}
           </div>
         )}
 
         {!authReady ? (
-          <p className="text-sm text-slate-400">Checking session...</p>
+          <p className="text-sm text-slate-600">Checking session...</p>
         ) : !session ? (
           <div className="space-y-6">
             <form
               onSubmit={handleSignIn}
-              className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-5"
+              className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50 p-5"
             >
-              <h2 className="font-semibold text-white">Sign in</h2>
+              <h2 className="font-semibold text-slate-900">Sign in</h2>
               <div className="space-y-3">
                 <input
                   type="email"
@@ -229,7 +229,7 @@ export default function App() {
                   placeholder="Email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
                 />
                 <input
                   type="password"
@@ -237,20 +237,20 @@ export default function App() {
                   placeholder="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
                 />
               </div>
               <div className="flex gap-2">
                 <button
                   type="submit"
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                  className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600"
                 >
                   Sign in
                 </button>
                 <button
                   type="button"
                   onClick={handleSignUp}
-                  className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg border border-orange-300 bg-white px-4 py-2 text-sm font-medium text-orange-900 hover:bg-orange-100"
                 >
                   Sign up
                 </button>
@@ -258,15 +258,15 @@ export default function App() {
             </form>
 
             <section className="space-y-3">
-              <h2 className="text-base font-semibold text-white">Default Exercise Library</h2>
+              <h2 className="text-base font-semibold text-slate-900">Default Exercise Library</h2>
               {loading ? (
-                <p className="text-sm text-slate-400">Loading exercises...</p>
+                <p className="text-sm text-slate-600">Loading exercises...</p>
               ) : (
-                <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
+                <ul className="divide-y divide-orange-200 rounded-2xl border border-orange-200 bg-orange-50">
                   {exercises.map((ex) => (
                     <li key={ex.id} className="flex justify-between p-3 text-sm">
-                      <span className="font-medium text-white">{ex.name}</span>
-                      <span className="text-slate-400">{ex.category}</span>
+                      <span className="font-medium text-slate-900">{ex.name}</span>
+                      <span className="text-slate-600">{ex.category}</span>
                     </li>
                   ))}
                 </ul>
@@ -275,79 +275,79 @@ export default function App() {
           </div>
         ) : route === 'settings' ? (
           <section className="space-y-4">
-            <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
               <div>
-                <p className="text-sm font-medium text-white">{session.user.email}</p>
-                <p className="text-xs text-slate-400">Signed in</p>
+                <p className="text-sm font-medium text-slate-900">{session.user.email}</p>
+                <p className="text-xs text-slate-600">Signed in</p>
               </div>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs font-medium text-orange-900 hover:bg-orange-100"
               >
                 Sign out
               </button>
             </div>
 
-            <StravaPanel userId={session.user.id} />
+            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+              <StravaPanel userId={session.user.id} />
+            </div>
           </section>
         ) : tab === 'home' ? (
           <section className="space-y-4">
             {loggerOpen ? (
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-white">
+                <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3">
+                  <h2 className="text-sm font-semibold text-slate-900">
                     {activeTemplate ? activeTemplate.title : 'Freestyle Session'}
                   </h2>
                   <button
                     type="button"
                     onClick={() => setLoggerOpen(false)}
-                    className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                    className="rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs font-medium text-orange-900 hover:bg-orange-100"
                   >
                     Minimize
                   </button>
                 </div>
-                <WorkoutLogger
-                  userId={session.user.id}
-                  exercises={exercises}
-                  activeTemplate={activeTemplate}
-                />
+                <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+                  <WorkoutLogger
+                    userId={session.user.id}
+                    exercises={exercises}
+                    activeTemplate={activeTemplate}
+                  />
+                </div>
               </div>
             ) : (
-              <>
-                <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-white">Start a workout</h2>
-                    <p className="text-xs text-slate-400">
-                      Pick a saved template or start freestyle
-                    </p>
-                  </div>
+              <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Start a workout</h2>
+                  <p className="text-xs text-slate-600">
+                    Start freestyle or choose a template in Builder
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('builder')
+                      setRoute('builder')
+                    }}
+                    className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
+                  >
+                    Templates
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       setActiveTemplate(null)
                       setLoggerOpen(true)
                     }}
-                    className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                    className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
                   >
                     Freestyle
                   </button>
                 </div>
-
-                <WorkoutTemplates
-                  userId={session.user.id}
-                  exercises={exercises}
-                  activeWorkoutId={activeTemplate?.id ?? null}
-                  onStartWorkout={(workout) => {
-                    setActiveTemplate({
-                      id: workout.id,
-                      title: workout.title,
-                      items: workout.items,
-                    })
-                    setLoggerOpen(true)
-                  }}
-                />
-              </>
+              </div>
             )}
           </section>
         ) : tab === 'history' ? (
@@ -363,27 +363,29 @@ export default function App() {
           />
         ) : (
           <section className="space-y-4">
-            <WorkoutTemplates
-              userId={session.user.id}
-              exercises={exercises}
-              activeWorkoutId={activeTemplate?.id ?? null}
-              onStartWorkout={(workout) => {
-                setActiveTemplate({
-                  id: workout.id,
-                  title: workout.title,
-                  items: workout.items,
-                })
-                setTab('home')
-                setRoute('home')
-                setLoggerOpen(true)
-              }}
-            />
+            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+              <WorkoutTemplates
+                userId={session.user.id}
+                exercises={exercises}
+                activeWorkoutId={activeTemplate?.id ?? null}
+                onStartWorkout={(workout) => {
+                  setActiveTemplate({
+                    id: workout.id,
+                    title: workout.title,
+                    items: workout.items,
+                  })
+                  setTab('home')
+                  setRoute('home')
+                  setLoggerOpen(true)
+                }}
+              />
+            </div>
 
             <form
               onSubmit={handleAddExercise}
-              className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4"
+              className="space-y-3 rounded-2xl border border-orange-200 bg-orange-50 p-4"
             >
-              <h2 className="font-semibold text-white">Add custom exercise</h2>
+              <h2 className="font-semibold text-slate-900">Add custom exercise</h2>
               <div className="space-y-3">
                 <input
                   type="text"
@@ -391,12 +393,12 @@ export default function App() {
                   placeholder="Exercise name"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
                 />
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as ExerciseCategory)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
                 >
                   <option value="Weights">Weights</option>
                   <option value="Core">Core</option>
@@ -407,19 +409,19 @@ export default function App() {
                   placeholder="Muscle group (optional)"
                   value={newMuscleGroup}
                   onChange={(e) => setNewMuscleGroup(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm text-slate-900"
                 />
               </div>
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600"
               >
                 Save exercise
               </button>
             </form>
 
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-white">Exercises</h2>
+              <h2 className="text-base font-semibold text-slate-900">Exercises</h2>
               <div className="flex gap-1">
                 {(['All', 'Weights', 'Core', 'Yoga'] as const).map((cat) => (
                   <button
@@ -428,8 +430,8 @@ export default function App() {
                     onClick={() => setCategoryFilter(cat)}
                     className={`rounded-lg px-2.5 py-1 text-xs ${
                       categoryFilter === cat
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                        ? 'bg-orange-500 text-white'
+                        : 'border border-orange-200 bg-orange-50 text-slate-700 hover:bg-orange-100'
                     }`}
                   >
                     {cat}
@@ -439,13 +441,13 @@ export default function App() {
             </div>
 
             {loading ? (
-              <p className="text-sm text-slate-400">Loading exercises...</p>
+              <p className="text-sm text-slate-600">Loading exercises...</p>
             ) : (
-              <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
+              <ul className="divide-y divide-orange-200 rounded-2xl border border-orange-200 bg-orange-50">
                 {exercises.map((ex) => (
                   <li key={ex.id} className="flex items-center justify-between p-3 text-sm">
-                    <span className="font-medium text-white">{ex.name}</span>
-                    <span className="text-slate-400">
+                    <span className="font-medium text-slate-900">{ex.name}</span>
+                    <span className="text-slate-600">
                       {ex.category}
                       {ex.muscle_group ? ` · ${ex.muscle_group}` : ''}
                     </span>
@@ -460,7 +462,7 @@ export default function App() {
       {!hideBottomNav && (
         <nav
           aria-label="Primary"
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-950/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-orange-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
         >
           <div className="mx-auto grid max-w-md grid-cols-3">
             {(
@@ -478,7 +480,9 @@ export default function App() {
                   setRoute(key)
                 }}
                 className={`py-3 text-xs font-medium transition ${
-                  tab === key ? 'text-emerald-400' : 'text-slate-400 hover:text-white'
+                  tab === key
+                    ? 'bg-orange-50 font-semibold text-orange-600'
+                    : 'text-slate-600 hover:bg-orange-50/60 hover:text-slate-900'
                 }`}
               >
                 {label}
