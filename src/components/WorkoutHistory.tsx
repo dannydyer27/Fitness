@@ -364,53 +364,50 @@ export function WorkoutHistory({
         </div>
       ) : (
         <div className="space-y-2.5">
-          {items.map((item) => (
-            <button
-              key={`${item.kind}-${item.id}`}
-              type="button"
-              onClick={() => setSelected(item)}
-              className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-4 text-left hover:border-slate-700 active:scale-[0.99] transition"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-white">
-                    {item.kind === 'strava'
-                      ? item.activity.name
-                      : item.kind === 'session'
-                        ? item.session.workout_title
-                        : item.title}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                      item.kind === 'strava'
-                        ? 'bg-orange-500/20 text-orange-300'
+          {items.map((item) => {
+            const tone = getHistoryTone(item)
+            return (
+              <button
+                key={`${item.kind}-${item.id}`}
+                type="button"
+                onClick={() => setSelected(item)}
+                className={`w-full rounded-2xl border p-4 text-left transition active:scale-[0.99] ${tone.panel} ${tone.hover}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-slate-900">
+                      {item.kind === 'strava'
+                        ? item.activity.name
                         : item.kind === 'session'
-                          ? 'bg-orange-500/20 text-orange-300'
-                          : 'bg-emerald-500/20 text-emerald-300'
-                    }`}
-                  >
-                    {item.kind === 'strava'
-                      ? item.activity.type
-                      : item.kind === 'session'
-                        ? item.session.category
-                        : 'Strength'}
-                  </span>
+                          ? item.session.workout_title
+                          : item.title}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${tone.badge}`}
+                    >
+                      {item.kind === 'strava'
+                        ? item.activity.type
+                        : item.kind === 'session'
+                          ? item.session.category
+                          : 'Strength'}
+                    </span>
+                  </div>
+                  <span className="text-slate-500 text-sm">›</span>
                 </div>
-                <span className="text-slate-400 text-sm">›</span>
-              </div>
-              <p className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
-                {formatDate(item.dateKey)}
-                {item.kind === 'strava' && item.activity.distance_m != null
-                  ? ` · ${(item.activity.distance_m / 1000).toFixed(2)} km`
-                  : ''}
-                {item.kind === 'strength'
-                  ? ` · ${item.logs.length} sets`
-                  : item.kind === 'session'
-                    ? ' · Workout complete'
+                <p className="mt-1 text-xs text-slate-600 font-mono tabular-nums">
+                  {formatDate(item.dateKey)}
+                  {item.kind === 'strava' && item.activity.distance_m != null
+                    ? ` · ${(item.activity.distance_m / 1000).toFixed(2)} km`
                     : ''}
-              </p>
-            </button>
-          ))}
+                  {item.kind === 'strength'
+                    ? ` · ${item.logs.length} sets`
+                    : item.kind === 'session'
+                      ? ' · Workout complete'
+                      : ''}
+                </p>
+              </button>
+            )
+          })}
         </div>
       )}
     </section>
