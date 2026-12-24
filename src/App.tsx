@@ -274,7 +274,7 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-white text-slate-900">
-      <header className="fixed inset-x-0 top-0 z-20 border-b border-orange-200 bg-white/95 backdrop-blur">
+      <header className="fixed inset-x-0 top-0 z-20 mx-auto w-full max-w-lg border-b border-orange-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
             {(route === 'settings' || route === 'workout') && (
@@ -309,7 +309,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-md space-y-4 px-4 pt-20 pb-24">
+      <main className="mx-auto max-w-md space-y-4 px-4 pt-20 pb-32">
         {authMessage && (
           <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-950">
             {authMessage}
@@ -588,7 +588,7 @@ export default function App() {
       {!hideBottomNav && (
         <nav
           aria-label="Primary"
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-orange-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+          className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-lg border-t border-orange-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
         >
           <div className="mx-auto grid max-w-md grid-cols-3">
             {(
