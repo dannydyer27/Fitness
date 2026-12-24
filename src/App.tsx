@@ -236,7 +236,7 @@ export default function App() {
                 type="button"
                 onClick={() => setRoute(route === 'settings' ? tab : 'home')}
                 aria-label={route === 'settings' ? 'Back' : 'Back to home'}
-                className="rounded-full p-1.5 text-slate-700 hover:bg-orange-100 hover:text-slate-950"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-xl text-slate-700 hover:bg-orange-100 hover:text-slate-950"
               >
                 ←
               </button>

@@ -15,6 +15,18 @@ interface WorkoutLoggerProps {
   onExit: () => void
 }
 
+interface SetEntry {
+  reps: string
+  weightKg: string
+}
+
+function createSetEntries(item?: WorkoutExercise): SetEntry[] {
+  return Array.from({ length: Math.max(1, item?.target_sets ?? 1) }, () => ({
+    reps: '',
+    weightKg: '',
+  }))
+}
+
 function formatTime(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
@@ -29,33 +41,120 @@ export function WorkoutLogger({
     ? 0
     : Math.max(1, activeTemplate.items[0]?.duration_seconds ?? 30)
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [currentSet, setCurrentSet] = useState(1)
-  const [reps, setReps] = useState('')
-  const [weightKg, setWeightKg] = useState('')
+  const [setEntries, setSetEntries] = useState(() =>
+    createSetEntries(activeTemplate.items[0])
+  )
   const [remainingSeconds, setRemainingSeconds] = useState(initialDuration)
   const [timerRunning, setTimerRunning] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [audioMessage, setAudioMessage] = useState<string | null>(null)
+  const [wakeLockMessage, setWakeLockMessage] = useState<string | null>(() =>
+    typeof navigator !== 'undefined' && !('wakeLock' in navigator)
+      ? 'This browser cannot keep the screen awake during workouts.'
+      : null
+  )
   const remainingRef = useRef(initialDuration)
+  const audioContextRef = useRef<AudioContext | null>(null)
 
   const currentItem = activeTemplate.items[currentIndex]
   const totalSets = Math.max(1, currentItem?.target_sets ?? 1)
 
-  const advanceExercise = useCallback(() => {
+  const prepareAudio = useCallback(() => {
+    let message: string | null = null
+    if (!('AudioContext' in window)) {
+      message = 'This browser does not support workout audio cues.'
+    } else {
+      try {
+        audioContextRef.current ??= new window.AudioContext()
+        if (audioContextRef.current.state === 'suspended') {
+          void audioContextRef.current.resume().catch((audioError: unknown) => {
+            const detail = audioError instanceof Error ? ` ${audioError.message}` : ''
+            setAudioMessage((current) =>
+              [current, `Could not enable workout audio.${detail}`]
+                .filter(Boolean)
+                .join(' ')
+            )
+          })
+        }
+      } catch (audioError) {
+        const detail = audioError instanceof Error ? ` ${audioError.message}` : ''
+        message = `Could not enable workout audio.${detail}`
+      }
+    }
+
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      message = [message, 'Voice announcements are not supported by this browser.']
+        .filter(Boolean)
+        .join(' ')
+    }
+    setAudioMessage(message)
+  }, [])
+
+  const playBeep = useCallback((frequency: number) => {
+    const context = audioContextRef.current
+    if (!context) return
+
+    try {
+      const oscillator = context.createOscillator()
+      const volume = context.createGain()
+      oscillator.frequency.value = frequency
+      oscillator.type = 'sine'
+      volume.gain.setValueAtTime(0.18, context.currentTime)
+      volume.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.2)
+      oscillator.connect(volume)
+      volume.connect(context.destination)
+      oscillator.start()
+      oscillator.stop(context.currentTime + 0.2)
+    } catch (audioError) {
+      const message = audioError instanceof Error ? ` ${audioError.message}` : ''
+      setAudioMessage(`Could not play workout audio.${message}`)
+    }
+  }, [])
+
+  const announceNextExercise = useCallback(() => {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      setAudioMessage('Voice announcements are not supported by this browser.')
+      return
+    }
+
+    const nextItem = activeTemplate.items[currentIndex + 1]
+    const nextExercise = nextItem?.exercise?.name ?? 'the next exercise'
+    const announcement = nextItem
+      ? `Next exercise: ${nextExercise}`
+      : 'Final exercise. Workout complete after this.'
+
+    try {
+      window.speechSynthesis.cancel()
+      const utterance = new SpeechSynthesisUtterance(announcement)
+      utterance.onerror = () => {
+        setAudioMessage('Could not announce the next exercise.')
+      }
+      window.speechSynthesis.speak(utterance)
+    } catch (speechError) {
+      const message = speechError instanceof Error ? ` ${speechError.message}` : ''
+      setAudioMessage(`Could not announce the next exercise.${message}`)
+    }
+  }, [activeTemplate.items, currentIndex])
+
+  const advanceExercise = useCallback((startNextTimedExercise = false) => {
     const nextItem = activeTemplate.items[currentIndex + 1]
     const nextDuration =
       !isStrength && nextItem
         ? Math.max(1, nextItem.duration_seconds ?? 30)
         : 0
+    const shouldStartNext = !isStrength && Boolean(nextItem) && startNextTimedExercise
+    if (shouldStartNext) {
+      prepareAudio()
+      playBeep(880)
+    }
     remainingRef.current = nextDuration
     setRemainingSeconds(nextDuration)
-    setTimerRunning(false)
+    setTimerRunning(shouldStartNext)
     setCurrentIndex(currentIndex + 1)
-    setCurrentSet(1)
-    setReps('')
-    setWeightKg('')
+    setSetEntries(createSetEntries(nextItem))
     setError(null)
-  }, [activeTemplate.items, currentIndex, isStrength])
+  }, [activeTemplate.items, currentIndex, isStrength, playBeep, prepareAudio])
 
   const saveTimedExercise = useCallback(async () => {
     if (!currentItem || isStrength || saving) return
@@ -76,7 +175,7 @@ export function WorkoutLogger({
     if (insertError) {
       setError(insertError.message)
     } else {
-      advanceExercise()
+      advanceExercise(true)
     }
     setSaving(false)
   }, [
@@ -89,44 +188,100 @@ export function WorkoutLogger({
   ])
 
   useEffect(() => {
+    if (!('wakeLock' in navigator)) return
+
+    let active = true
+    let wakeLock: WakeLockSentinel | null = null
+    const wakeLockApi = navigator.wakeLock
+
+    async function requestWakeLock() {
+      try {
+        wakeLock = await wakeLockApi.request('screen')
+        if (!active) {
+          await wakeLock.release()
+          return
+        }
+        setWakeLockMessage(null)
+        wakeLock.addEventListener(
+          'release',
+          () => {
+            wakeLock = null
+            if (active && document.visibilityState === 'visible') {
+              setWakeLockMessage('The screen may lock during your workout.')
+            }
+          },
+          { once: true }
+        )
+      } catch (wakeLockError) {
+        if (active) {
+          const message =
+            wakeLockError instanceof Error ? ` ${wakeLockError.message}` : ''
+          setWakeLockMessage(`Could not keep the screen awake.${message}`)
+        }
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible' && !wakeLock) {
+        void requestWakeLock()
+      }
+    }
+
+    void requestWakeLock()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      if (wakeLock) void wakeLock.release()
+    }
+  }, [])
+
+  useEffect(() => {
     if (!timerRunning) return
     const interval = window.setInterval(() => {
       const next = Math.max(0, remainingRef.current - 1)
       remainingRef.current = next
       setRemainingSeconds(next)
+      if (next === 10) {
+        playBeep(660)
+        announceNextExercise()
+      }
       if (next === 0) {
         setTimerRunning(false)
         void saveTimedExercise()
       }
     }, 1000)
     return () => window.clearInterval(interval)
-  }, [saveTimedExercise, timerRunning])
+  }, [announceNextExercise, playBeep, saveTimedExercise, timerRunning])
 
   async function handleLogSet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!currentItem || !isStrength || saving) return
+    if (setEntries.length !== totalSets || setEntries.some((set) => !set.reps)) {
+      setError('Enter reps for every set before saving.')
+      return
+    }
 
     setError(null)
     setSaving(true)
-    const { error: insertError } = await supabase.from('workout_logs').insert({
-      user_id: userId,
-      workout_id: activeTemplate.id,
-      exercise_id: currentItem.exercise_id,
-      set_number: currentSet,
-      reps: Number(reps),
-      weight_kg: weightKg ? Number(weightKg) : null,
-      duration_seconds: null,
-      both_sides: currentItem.both_sides,
-    })
+    const { error: insertError } = await supabase.from('workout_logs').insert(
+      setEntries.map((set, index) => ({
+        user_id: userId,
+        workout_id: activeTemplate.id,
+        exercise_id: currentItem.exercise_id,
+        set_number: index + 1,
+        reps: Number(set.reps),
+        weight_kg: set.weightKg ? Number(set.weightKg) : null,
+        duration_seconds: null,
+        both_sides: currentItem.both_sides,
+      }))
+    )
 
     if (insertError) {
       setError(insertError.message)
-    } else if (currentSet >= totalSets) {
-      advanceExercise()
     } else {
-      setCurrentSet((set) => set + 1)
-      setReps('')
-      setWeightKg('')
+      advanceExercise()
     }
     setSaving(false)
   }
@@ -134,7 +289,16 @@ export function WorkoutLogger({
   function handleSkipExercise() {
     if (saving) return
     setError(null)
-    advanceExercise()
+    advanceExercise(!isStrength)
+  }
+
+  function handleTimerToggle() {
+    if (timerRunning) {
+      setTimerRunning(false)
+      return
+    }
+    prepareAudio()
+    setTimerRunning(true)
   }
 
   if (activeTemplate.items.length === 0) {
@@ -170,9 +334,20 @@ export function WorkoutLogger({
   }
 
   const exerciseName = currentItem.exercise?.name ?? 'Exercise'
+  const nextItem = activeTemplate.items[currentIndex + 1]
 
   return (
     <section className="space-y-4">
+      {wakeLockMessage && (
+        <p className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-slate-700">
+          {wakeLockMessage}
+        </p>
+      )}
+      {audioMessage && (
+        <p className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-slate-700">
+          {audioMessage}
+        </p>
+      )}
       <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
         <div className="flex items-center justify-between text-xs text-slate-600">
           <span>{activeTemplate.title}</span>
@@ -195,6 +370,10 @@ export function WorkoutLogger({
             : `Timed · ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}`}
           {currentItem.both_sides ? ' · Both sides' : ''}
         </p>
+        <p className="mt-2 text-sm text-slate-700">
+          <span className="font-medium">Next:</span>{' '}
+          {nextItem?.exercise?.name ?? (nextItem ? 'Next exercise' : 'Workout complete')}
+        </p>
         {currentItem.notes && (
           <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-sm text-slate-700">
             {currentItem.notes}
@@ -205,39 +384,57 @@ export function WorkoutLogger({
       <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
         {isStrength ? (
           <form onSubmit={handleLogSet} className="space-y-4">
-            <p className="text-sm font-medium text-slate-700">
-              Set {currentSet} of {totalSets}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="space-y-1 text-xs font-medium text-slate-600">
-                Reps
+            <div className="grid grid-cols-[3rem_1fr_1fr] gap-2 text-xs font-medium text-slate-600">
+              <span>Set</span>
+              <span>Reps</span>
+              <span>Weight (kg)</span>
+            </div>
+            {setEntries.map((set, index) => (
+              <div
+                key={index}
+                className="grid grid-cols-[3rem_1fr_1fr] items-center gap-2"
+              >
+                <span className="text-sm font-medium text-slate-700">{index + 1}</span>
                 <input
                   type="number"
                   min={1}
                   required
-                  value={reps}
-                  onChange={(event) => setReps(event.target.value)}
-                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2.5 text-base text-slate-900"
+                  aria-label={`Set ${index + 1} reps`}
+                  value={set.reps}
+                  onChange={(event) =>
+                    setSetEntries((entries) =>
+                      entries.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, reps: event.target.value } : entry
+                      )
+                    )
+                  }
+                  className="w-full rounded-lg border border-orange-200 bg-white px-2 py-2.5 text-base text-slate-900"
                 />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-slate-600">
-                Weight (kg)
                 <input
                   type="number"
                   min={0}
                   step="0.5"
-                  value={weightKg}
-                  onChange={(event) => setWeightKg(event.target.value)}
-                  className="w-full rounded-lg border border-orange-200 bg-white px-3 py-2.5 text-base text-slate-900"
+                  aria-label={`Set ${index + 1} weight in kg`}
+                  value={set.weightKg}
+                  onChange={(event) =>
+                    setSetEntries((entries) =>
+                      entries.map((entry, entryIndex) =>
+                        entryIndex === index
+                          ? { ...entry, weightKg: event.target.value }
+                          : entry
+                      )
+                    )
+                  }
+                  className="w-full rounded-lg border border-orange-200 bg-white px-2 py-2.5 text-base text-slate-900"
                 />
-              </label>
-            </div>
+              </div>
+            ))}
             <button
               type="submit"
               disabled={saving}
               className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
             >
-              {saving ? 'Saving...' : currentSet < totalSets ? 'Save set' : 'Save and continue'}
+              {saving ? 'Saving...' : 'Save sets and continue'}
             </button>
           </form>
         ) : (
@@ -257,7 +454,7 @@ export function WorkoutLogger({
             ) : (
               <button
                 type="button"
-                onClick={() => setTimerRunning((running) => !running)}
+                onClick={handleTimerToggle}
                 disabled={saving}
                 className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
               >
