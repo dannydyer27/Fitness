@@ -120,6 +120,11 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+.history-panel h2,
+.home-workout-panel h2 {
+  color: #0f172a;
+}
+
 h1,
 h2 {
   font-family: var(--heading);

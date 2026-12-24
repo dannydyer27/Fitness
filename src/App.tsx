@@ -14,6 +14,7 @@ import { WorkoutLogger } from './components/WorkoutLogger'
 import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
 import { ExerciseImage } from './components/ExerciseImage'
+import { getActivityTone } from './lib/activityColors'
 
 type Tab = 'home' | 'history' | 'builder'
 type Route = Tab | 'settings' | 'workout'
@@ -292,6 +293,9 @@ export default function App() {
         : tab === 'history'
           ? 'History'
           : 'Builder'
+  const lastWorkoutTone = lastWorkout
+    ? getActivityTone(lastWorkout.category)
+    : null
 
   return (
     <div className="app-shell bg-white text-slate-900">
@@ -442,7 +446,11 @@ export default function App() {
           )
         ) : tab === 'home' ? (
           <section className="space-y-3">
-            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-3">
+            <div
+              className={`home-workout-panel rounded-2xl border p-3 ${
+                lastWorkoutTone?.panel ?? 'border-slate-200 bg-slate-50'
+              }`}
+            >
               <h2 className="text-sm font-semibold text-slate-900">Last workout</h2>
               {lastWorkoutLoading ? (
                 <p className="mt-1 text-sm text-slate-600">Loading last workout...</p>
@@ -460,7 +468,9 @@ export default function App() {
                       {new Date(lastWorkout.completed_at).toLocaleDateString()}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-0.5 text-sm font-medium text-orange-900">
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium ${lastWorkoutTone?.badge ?? ''}`}
+                  >
                     {lastWorkout.category}
                   </span>
                 </div>
@@ -479,24 +489,29 @@ export default function App() {
                 </p>
               ) : (
                 <div className="grid gap-2">
-                  {workouts.map((workout) => (
-                    <button
-                      key={workout.id}
-                      type="button"
-                      onClick={() => handleStartWorkoutFromHome(workout)}
-                      className="w-full rounded-2xl border border-orange-200 bg-white p-3 text-left transition hover:border-orange-400 hover:bg-orange-50/60"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900">{workout.title}</span>
-                        <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-sm font-medium text-orange-900">
-                          {workout.category}
-                        </span>
-                      </div>
-                      {workout.notes && (
-                        <p className="mt-1 text-sm text-slate-600">{workout.notes}</p>
-                      )}
-                    </button>
-                  ))}
+                  {workouts.map((workout) => {
+                    const tone = getActivityTone(workout.category)
+                    return (
+                      <button
+                        key={workout.id}
+                        type="button"
+                        onClick={() => handleStartWorkoutFromHome(workout)}
+                        className={`w-full rounded-2xl border p-3 text-left transition ${tone.panel} ${tone.hover}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">{workout.title}</span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${tone.badge}`}
+                          >
+                            {workout.category}
+                          </span>
+                        </div>
+                        {workout.notes && (
+                          <p className="mt-1 text-sm text-slate-600">{workout.notes}</p>
+                        )}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
             </div>

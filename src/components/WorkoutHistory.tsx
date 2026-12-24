@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { getActivityTone } from '../lib/activityColors'
+import { formatPace } from '../lib/strava'
 import type {
   Exercise,
   StravaActivity,
@@ -40,12 +42,14 @@ type HistoryItem =
       activity: StravaActivity
     }
 
-function formatPace(activity: StravaActivity) {
-  if (!activity.average_pace) return null
-  const mins = Math.floor(activity.average_pace / 60)
-  const secs = Math.round(activity.average_pace % 60)
-  const unit = activity.type === 'Run' ? '/km' : '/100m'
-  return `${mins}:${String(secs).padStart(2, '0')}${unit}`
+function getHistoryTone(item: HistoryItem) {
+  const category =
+    item.kind === 'strava'
+      ? 'Strava'
+      : item.kind === 'session'
+        ? item.session.category
+        : 'Strength'
+  return getActivityTone(category)
 }
 
 export function WorkoutHistory({
@@ -170,6 +174,7 @@ export function WorkoutHistory({
         return item.kind === 'strava' && item.activity.type === filter
       })
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+      .slice(0, 10)
   }, [logs, sessions, activities, filter])
 
   async function handleDeleteLog(logId: string) {
@@ -190,6 +195,7 @@ export function WorkoutHistory({
 
   // Full-screen replacement detail view
   if (selected) {
+    const tone = getHistoryTone(selected)
     return (
       <section className="min-h-[calc(100dvh-4rem)] space-y-4 pb-8">
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -201,52 +207,52 @@ export function WorkoutHistory({
             <span>←</span>
             <span>History</span>
           </button>
-          <span className="text-xs font-mono text-slate-400">{selected.dateKey}</span>
+          <span className="text-xs font-mono text-slate-600">{selected.dateKey}</span>
         </div>
 
         {selected.kind === 'strava' ? (
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+          <div className={`history-panel rounded-2xl border p-4 space-y-3 ${tone.panel}`}>
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">{selected.activity.name}</h2>
-              <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-xs font-medium text-orange-300">
+              <h2 className="text-lg font-semibold text-slate-900">{selected.activity.name}</h2>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${tone.badge}`}>
                 {selected.activity.type}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-slate-950 p-3">
-                <p className="text-[11px] text-slate-400">Distance</p>
-                <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+              <div className="rounded-xl bg-white/70 p-3">
+                <p className="text-[11px] text-slate-600">Distance</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-slate-900 tabular-nums">
                   {selected.activity.distance_m != null
                     ? `${(selected.activity.distance_m / 1000).toFixed(2)} km`
                     : '—'}
                 </p>
               </div>
-              <div className="rounded-xl bg-slate-950 p-3">
-                <p className="text-[11px] text-slate-400">Time</p>
-                <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+              <div className="rounded-xl bg-white/70 p-3">
+                <p className="text-[11px] text-slate-600">Time</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-slate-900 tabular-nums">
                   {selected.activity.moving_time_s != null
                     ? `${Math.round(selected.activity.moving_time_s / 60)} min`
                     : '—'}
                 </p>
               </div>
-              <div className="rounded-xl bg-slate-950 p-3">
-                <p className="text-[11px] text-slate-400">Pace</p>
-                <p className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
+              <div className="rounded-xl bg-white/70 p-3">
+                <p className="text-[11px] text-slate-600">Pace</p>
+                <p className="mt-1 font-mono text-sm font-semibold text-slate-900 tabular-nums">
                   {formatPace(selected.activity) ?? '—'}
                 </p>
               </div>
             </div>
           </div>
         ) : selected.kind === 'session' ? (
-          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div className={`history-panel space-y-3 rounded-2xl border p-4 ${tone.panel}`}>
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-semibold text-white">
+                <h2 className="text-lg font-semibold text-slate-900">
                   {selected.session.workout_title}
                 </h2>
-                <p className="text-xs text-slate-400">Workout completed</p>
+                <p className="text-xs text-slate-600">Workout completed</p>
               </div>
-              <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-xs font-medium text-orange-300">
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${tone.badge}`}>
                 {selected.session.category}
               </span>
             </div>
@@ -260,10 +266,10 @@ export function WorkoutHistory({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            <div className={`history-panel flex items-center justify-between gap-2 rounded-2xl border p-4 ${tone.panel}`}>
               <div>
-                <h2 className="text-lg font-semibold text-white">{selected.title}</h2>
-                <p className="text-xs text-slate-400">{selected.logs.length} logged sets</p>
+                <h2 className="text-lg font-semibold text-slate-900">{selected.title}</h2>
+                <p className="text-xs text-slate-600">{selected.logs.length} logged sets</p>
               </div>
               <button
                 type="button"
@@ -274,20 +280,20 @@ export function WorkoutHistory({
               </button>
             </div>
 
-            <div className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
+            <div className={`divide-y rounded-2xl border ${tone.divider} ${tone.panel}`}>
               {selected.logs.map((row) => (
                 <div
                   key={row.id}
                   className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
                 >
                   <div>
-                    <p className="font-medium text-white">
+                    <p className="font-medium text-slate-900">
                       {exerciseMap.get(row.exercise_id) ?? row.exercise_id}
                     </p>
-                    <p className="text-xs text-slate-400">Set #{row.set_number}</p>
+                    <p className="text-xs text-slate-600">Set #{row.set_number}</p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-xs text-slate-200 tabular-nums">
+                    <span className="font-mono text-xs text-slate-700 tabular-nums">
                       {[
                         row.weight_kg != null ? `${row.weight_kg} kg` : null,
                         row.reps != null ? `${row.reps} reps` : null,
@@ -299,7 +305,7 @@ export function WorkoutHistory({
                     <button
                       type="button"
                       onClick={() => handleDeleteLog(row.id)}
-                      className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950"
+                      className="rounded-lg bg-white px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-100"
                     >
                       Delete
                     </button>

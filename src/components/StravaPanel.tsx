@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { formatPace } from '../lib/strava'
 import type { StravaActivity } from '../types/database'
 
 interface StravaPanelProps {
@@ -121,17 +122,22 @@ export function StravaPanel({ userId }: StravaPanelProps) {
         {activities.length === 0 ? (
           <li className="p-4 text-sm text-slate-400">No synced Strava activities yet.</li>
         ) : (
-          activities.map((a) => (
-            <li key={a.strava_id} className="p-3 text-sm flex items-center justify-between">
-              <div>
-                <span className="font-medium text-white">{a.name}</span>
-                <span className="ml-2 text-xs text-slate-400">{a.type}</span>
-              </div>
-              <span className="font-mono text-xs text-slate-200">
-                {a.distance_m != null ? `${(a.distance_m / 1000).toFixed(2)} km` : ''}
-              </span>
-            </li>
-          ))
+          activities.map((a) => {
+            const pace = formatPace(a)
+            return (
+              <li key={a.strava_id} className="p-3 text-sm flex items-center justify-between">
+                <div>
+                  <span className="font-medium text-white">{a.name}</span>
+                  <span className="ml-2 text-xs text-slate-400">{a.type}</span>
+                </div>
+                <span className="font-mono text-xs text-slate-200">
+                  {a.distance_m != null ? `${(a.distance_m / 1000).toFixed(2)} km` : ''}
+                  {a.distance_m != null && pace ? ' · ' : ''}
+                  {pace ? `Pace ${pace}` : ''}
+                </span>
+              </li>
+            )
+          })
         )}
       </ul>
     </section>

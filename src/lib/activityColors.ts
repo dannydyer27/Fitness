@@ -1,0 +1,34 @@
+import type { WorkoutCategory } from '../types/database'
+
+export function getActivityTone(category: WorkoutCategory | 'Strava') {
+  switch (category) {
+    case 'Strava':
+      return {
+        panel: 'border-orange-200 bg-orange-50',
+        badge: 'bg-orange-100 text-orange-900',
+        hover: 'hover:border-orange-300',
+        divider: 'divide-orange-200',
+      }
+    case 'Strength':
+      return {
+        panel: 'border-red-200 bg-red-50',
+        badge: 'bg-red-100 text-red-900',
+        hover: 'hover:border-red-300',
+        divider: 'divide-red-200',
+      }
+    case 'Yoga':
+      return {
+        panel: 'border-green-200 bg-green-50',
+        badge: 'bg-green-100 text-green-900',
+        hover: 'hover:border-green-300',
+        divider: 'divide-green-200',
+      }
+    case 'Core':
+      return {
+        panel: 'border-blue-200 bg-blue-50',
+        badge: 'bg-blue-100 text-blue-900',
+        hover: 'hover:border-blue-300',
+        divider: 'divide-blue-200',
+      }
+  }
+}
