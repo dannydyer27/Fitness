@@ -14,7 +14,7 @@ import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
 
 type Tab = 'home' | 'history' | 'builder'
-type Route = Tab | 'settings'
+type Route = Tab | 'settings' | 'workout'
 
 interface ActiveTemplate {
   id: string
@@ -41,7 +41,6 @@ export default function App() {
   const [route, setRoute] = useState<Route>('home')
   const [historyDetailOpen, setHistoryDetailOpen] = useState(false)
   const [activeTemplate, setActiveTemplate] = useState<ActiveTemplate | null>(null)
-  const [loggerOpen, setLoggerOpen] = useState(false)
 
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [workoutsLoading, setWorkoutsLoading] = useState(false)
@@ -159,7 +158,6 @@ export default function App() {
 
   async function handleSignOut() {
     setActiveTemplate(null)
-    setLoggerOpen(false)
     setRoute('home')
     await supabase.auth.signOut()
   }
@@ -184,7 +182,7 @@ export default function App() {
       category: workout.category,
       items: (data as ActiveTemplate['items']) ?? [],
     })
-    setLoggerOpen(true)
+    setRoute('workout')
   }
 
   async function handleAddExercise(e: FormEvent) {
@@ -215,11 +213,13 @@ export default function App() {
   }
 
   const hideBottomNav =
-    !session || route === 'settings' || (tab === 'history' && historyDetailOpen)
+    !session || route === 'settings' || route === 'workout' || (tab === 'history' && historyDetailOpen)
 
   const headerTitle =
     route === 'settings'
       ? 'Settings'
+      : route === 'workout'
+        ? activeTemplate?.title ?? 'Workout'
       : tab === 'home'
         ? 'Home'
         : tab === 'history'
@@ -231,11 +231,11 @@ export default function App() {
       <header className="sticky top-0 z-20 border-b border-orange-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
-            {route === 'settings' && (
+            {(route === 'settings' || route === 'workout') && (
               <button
                 type="button"
-                onClick={() => setRoute(tab)}
-                aria-label="Back"
+                onClick={() => setRoute(route === 'settings' ? tab : 'home')}
+                aria-label={route === 'settings' ? 'Back' : 'Back to home'}
                 className="rounded-full p-1.5 text-slate-700 hover:bg-orange-100 hover:text-slate-950"
               >
                 ←
@@ -249,7 +249,7 @@ export default function App() {
             </div>
           </div>
 
-          {session && (
+          {session && route !== 'workout' && (
             <button
               type="button"
               onClick={() => setRoute('settings')}
@@ -356,106 +356,78 @@ export default function App() {
               <StravaPanel userId={session.user.id} />
             </div>
           </section>
+        ) : route === 'workout' ? (
+          activeTemplate ? (
+            <WorkoutLogger
+              key={activeTemplate.id}
+              userId={session.user.id}
+              activeTemplate={activeTemplate}
+              onExit={() => setRoute('home')}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">Choose a workout from Home to get started.</p>
+          )
         ) : tab === 'home' ? (
           <section className="space-y-4">
-            {loggerOpen ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3">
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    {activeTemplate ? activeTemplate.title : 'Freestyle Session'}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setLoggerOpen(false)}
-                    className="rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-xs font-medium text-orange-900 hover:bg-orange-100"
-                  >
-                    Minimize
-                  </button>
-                </div>
-                <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
-                  <WorkoutLogger
-                    userId={session.user.id}
-                    exercises={exercises}
-                    activeTemplate={activeTemplate}
-                  />
-                </div>
+            <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Choose a workout</h2>
+                <p className="text-xs text-slate-600">Select a saved workout or build your own</p>
               </div>
-            ) : (
-              <>
-                <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-900">Start a workout</h2>
-                    <p className="text-xs text-slate-600">
-                      Pick a workout below or start freestyle
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTab('builder')
-                        setRoute('builder')
-                      }}
-                      className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
-                    >
-                      Builder
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTemplate(null)
-                        setLoggerOpen(true)
-                      }}
-                      className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
-                    >
-                      Freestyle
-                    </button>
-                  </div>
-                </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('builder')
+                  setRoute('builder')
+                }}
+                className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
+              >
+                Build workout
+              </button>
+            </div>
 
-                <div className="space-y-2.5">
-                  <h2 className="text-sm font-semibold text-slate-900">Your workouts</h2>
-                  {workoutsLoading ? (
-                    <p className="text-sm text-slate-600">Loading workouts...</p>
-                  ) : workouts.length === 0 ? (
-                    <p className="text-sm text-slate-600">
-                      No workouts found. Add some in Builder or Supabase.
-                    </p>
-                  ) : (
-                    <div className="grid gap-2.5">
-                      {workouts.map((workout) => (
-                        <button
-                          key={workout.id}
-                          type="button"
-                          onClick={() => handleStartWorkoutFromHome(workout)}
-                          className="w-full rounded-2xl border border-orange-200 bg-white p-4 text-left transition hover:border-orange-400 hover:bg-orange-50/60"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-900">{workout.title}</span>
-                            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-900">
-                              {workout.category}
-                            </span>
-                          </div>
-                          {workout.notes && (
-                            <p className="mt-1 text-xs text-slate-600">{workout.notes}</p>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+            <div className="space-y-2.5">
+              <h2 className="text-sm font-semibold text-slate-900">Your workouts</h2>
+              {workoutsLoading ? (
+                <p className="text-sm text-slate-600">Loading workouts...</p>
+              ) : workouts.length === 0 ? (
+                <p className="text-sm text-slate-600">
+                  No saved workouts yet. Build one to get started.
+                </p>
+              ) : (
+                <div className="grid gap-2.5">
+                  {workouts.map((workout) => (
+                    <button
+                      key={workout.id}
+                      type="button"
+                      onClick={() => handleStartWorkoutFromHome(workout)}
+                      className="w-full rounded-2xl border border-orange-200 bg-white p-4 text-left transition hover:border-orange-400 hover:bg-orange-50/60"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900">{workout.title}</span>
+                        <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-900">
+                          {workout.category}
+                        </span>
+                      </div>
+                      {workout.notes && (
+                        <p className="mt-1 text-xs text-slate-600">{workout.notes}</p>
+                      )}
+                    </button>
+                  ))}
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </section>
         ) : tab === 'history' ? (
           <WorkoutHistory
             userId={session.user.id}
             exercises={exercises}
             onDetailChange={setHistoryDetailOpen}
-            onRepeatWorkout={() => {
+            onRepeatWorkout={(workoutId) => {
               setTab('home')
               setRoute('home')
-              setLoggerOpen(true)
+              const workout = workouts.find((item) => item.id === workoutId)
+              if (workout) void handleStartWorkoutFromHome(workout)
             }}
           />
         ) : (
@@ -464,18 +436,6 @@ export default function App() {
               <WorkoutTemplates
                 userId={session.user.id}
                 exercises={exercises}
-                activeWorkoutId={activeTemplate?.id ?? null}
-                onStartWorkout={(workout) => {
-                  setActiveTemplate({
-                    id: workout.id,
-                    title: workout.title,
-                    category: workout.category,
-                    items: workout.items,
-                  })
-                  setTab('home')
-                  setRoute('home')
-                  setLoggerOpen(true)
-                }}
               />
             </div>
 

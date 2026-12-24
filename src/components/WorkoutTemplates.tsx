@@ -14,15 +14,11 @@ export interface WorkoutWithItems extends Workout {
 interface WorkoutTemplatesProps {
   userId: string
   exercises: Exercise[]
-  activeWorkoutId: string | null
-  onStartWorkout: (workout: WorkoutWithItems) => void
 }
 
 export function WorkoutTemplates({
   userId,
   exercises,
-  activeWorkoutId,
-  onStartWorkout,
 }: WorkoutTemplatesProps) {
   const [workouts, setWorkouts] = useState<WorkoutWithItems[]>([])
   const [loading, setLoading] = useState(true)
@@ -395,7 +391,7 @@ export function WorkoutTemplates({
           {workouts.map((w) => (
             <div
               key={w.id}
-              className="flex items-center justify-between rounded-xl border border-orange-200 bg-white p-3"
+              className="rounded-xl border border-orange-200 bg-white p-3"
             >
               <div>
                 <p className="text-sm font-semibold text-slate-900">{w.title}</p>
@@ -403,13 +399,6 @@ export function WorkoutTemplates({
                   {w.category} · {w.items.length} exercises
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onStartWorkout(w)}
-                className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600"
-              >
-                {activeWorkoutId === w.id ? 'Active' : 'Start'}
-              </button>
             </div>
           ))}
         </div>
