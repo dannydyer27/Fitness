@@ -7,6 +7,7 @@ import type {
   Workout,
   WorkoutCategory,
   WorkoutExercise,
+  WorkoutSession,
 } from './types/database'
 import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
@@ -45,6 +46,9 @@ export default function App() {
 
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [workoutsLoading, setWorkoutsLoading] = useState(false)
+  const [lastWorkout, setLastWorkout] = useState<WorkoutSession | null>(null)
+  const [lastWorkoutLoading, setLastWorkoutLoading] = useState(true)
+  const [lastWorkoutError, setLastWorkoutError] = useState<string | null>(null)
 
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [categoryFilter, setCategoryFilter] = useState<'All' | ExerciseCategory>('All')
@@ -100,6 +104,47 @@ export default function App() {
       active = false
     }
   }, [session])
+
+  useEffect(() => {
+    if (!session?.user) {
+      setLastWorkout(null)
+      setLastWorkoutLoading(false)
+      setLastWorkoutError(null)
+      return
+    }
+
+    if (route !== 'home') return
+
+    const userId = session.user.id
+    let active = true
+
+    async function loadLastWorkout() {
+      setLastWorkoutLoading(true)
+      setLastWorkoutError(null)
+
+      const { data, error: queryError } = await supabase
+        .from('workout_sessions')
+        .select('id, user_id, workout_id, workout_title, category, completed_at')
+        .eq('user_id', userId)
+        .order('completed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (!active) return
+      if (queryError) {
+        setLastWorkoutError(queryError.message)
+        setLastWorkout(null)
+      } else {
+        setLastWorkout((data as WorkoutSession | null) ?? null)
+      }
+      setLastWorkoutLoading(false)
+    }
+
+    void loadLastWorkout()
+    return () => {
+      active = false
+    }
+  }, [route, session])
 
   useEffect(() => {
     let active = true
@@ -229,7 +274,7 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-white text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-orange-200 bg-white/95 backdrop-blur">
+      <header className="fixed inset-x-0 top-0 z-20 border-b border-orange-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
             {(route === 'settings' || route === 'workout') && (
@@ -264,7 +309,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-md space-y-4 px-4 pt-4 pb-24">
+      <main className="mx-auto max-w-md space-y-4 px-4 pt-20 pb-24">
         {authMessage && (
           <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-950">
             {authMessage}
@@ -376,21 +421,31 @@ export default function App() {
           )
         ) : tab === 'home' ? (
           <section className="space-y-4">
-            <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Choose a workout</h2>
-                <p className="text-xs text-slate-600">Select a saved workout or build your own</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('builder')
-                  setRoute('builder')
-                }}
-                className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
-              >
-                Build workout
-              </button>
+            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+              <h2 className="text-sm font-semibold text-slate-900">Last workout</h2>
+              {lastWorkoutLoading ? (
+                <p className="mt-2 text-sm text-slate-600">Loading last workout...</p>
+              ) : lastWorkoutError ? (
+                <p className="mt-2 text-sm text-red-700">
+                  Could not load last workout: {lastWorkoutError}
+                </p>
+              ) : lastWorkout ? (
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {lastWorkout.workout_title}
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      {new Date(lastWorkout.completed_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-900">
+                    {lastWorkout.category}
+                  </span>
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-slate-600">No completed workouts yet.</p>
+              )}
             </div>
 
             <div className="space-y-2.5">

@@ -21,6 +21,14 @@ interface SetEntry {
   weightKg: string
 }
 
+type PreviousPerformance =
+  | {
+      exerciseId: string
+      status: 'loaded'
+      result: { reps: number | null; weight_kg: number | null } | null
+    }
+  | { exerciseId: string; status: 'error'; message: string }
+
 function createSetEntries(item?: WorkoutExercise): SetEntry[] {
   return Array.from({ length: Math.max(1, item?.target_sets ?? 1) }, () => ({
     reps: '',
@@ -58,9 +66,50 @@ export function WorkoutLogger({
   const remainingRef = useRef(initialDuration)
   const audioContextRef = useRef<AudioContext | null>(null)
   const completionIdRef = useRef<string | null>(null)
+  const [previousPerformance, setPreviousPerformance] =
+    useState<PreviousPerformance | null>(null)
 
   const currentItem = activeTemplate.items[currentIndex]
   const totalSets = Math.max(1, currentItem?.target_sets ?? 1)
+
+  useEffect(() => {
+    const exerciseId = currentItem?.exercise_id
+    if (!isStrength || !exerciseId) return
+
+    let active = true
+
+    async function loadPreviousPerformance() {
+      const { data, error: queryError } = await supabase
+        .from('workout_logs')
+        .select('reps, weight_kg')
+        .eq('user_id', userId)
+        .eq('exercise_id', exerciseId)
+        .order('completed_at', { ascending: false })
+        .order('set_number', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (!active) return
+      if (queryError) {
+        setPreviousPerformance({
+          exerciseId,
+          status: 'error',
+          message: queryError.message,
+        })
+      } else {
+        setPreviousPerformance({
+          exerciseId,
+          status: 'loaded',
+          result: data,
+        })
+      }
+    }
+
+    void loadPreviousPerformance()
+    return () => {
+      active = false
+    }
+  }, [currentItem?.exercise_id, isStrength, userId])
 
   const prepareAudio = useCallback(() => {
     let message: string | null = null
@@ -395,6 +444,23 @@ export function WorkoutLogger({
           />
         )}
         <h2 className="mt-5 text-xl font-semibold text-slate-900">{exerciseName}</h2>
+        {isStrength && (
+          <p className="mt-1 text-sm text-slate-600">
+            {previousPerformance?.exerciseId !== currentItem.exercise_id ? (
+              'Loading previous performance...'
+            ) : previousPerformance.status === 'error' ? (
+              `Could not load previous performance: ${previousPerformance.message}`
+            ) : previousPerformance.result ? (
+              `Last time: ${previousPerformance.result.reps ?? '—'} reps · ${
+                previousPerformance.result.weight_kg != null
+                  ? `${previousPerformance.result.weight_kg} kg`
+                  : 'weight not recorded'
+              }`
+            ) : (
+              'No previous performance logged.'
+            )}
+          </p>
+        )}
         <p className="mt-1 text-sm text-slate-600">
           {isStrength
             ? `${totalSets} ${totalSets === 1 ? 'set' : 'sets'} · ${currentItem.target_reps ?? 'reps'} reps`
