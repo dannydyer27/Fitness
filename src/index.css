@@ -52,19 +52,72 @@
 }
 
 #root {
-  width: 1126px;
+  width: 100%;
   max-width: 100%;
   margin: 0 auto;
   text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 body {
   margin: 0;
+  overflow: hidden;
+}
+
+.app-shell {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows:
+    calc(72px + env(safe-area-inset-top))
+    minmax(0, 1fr)
+    calc(72px + env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+
+.app-container {
+  width: 100%;
+  max-width: 504px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  padding-top: env(safe-area-inset-top);
+}
+
+.app-header .app-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-header .app-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: normal;
+  font-weight: 600;
+}
+
+.app-main {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.app-main-content {
+  padding-block: 12px;
+}
+
+.app-footer {
+  display: flex;
+  align-items: center;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 h1,

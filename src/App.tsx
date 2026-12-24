@@ -273,9 +273,9 @@ export default function App() {
           : 'Builder'
 
   return (
-    <div className="min-h-dvh bg-white text-slate-900">
-      <header className="fixed inset-x-0 top-0 z-20 mx-auto w-full max-w-lg border-b border-orange-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
+    <div className="app-shell bg-white text-slate-900">
+      <header className="app-header border-b border-orange-200 bg-white">
+        <div className="app-container">
           <div className="flex items-center gap-2">
             {(route === 'settings' || route === 'workout') && (
               <button
@@ -288,9 +288,9 @@ export default function App() {
               </button>
             )}
             <div>
-              <h1 className="text-base font-semibold text-slate-900">{headerTitle}</h1>
+              <h1 className="app-title font-semibold text-slate-900">{headerTitle}</h1>
               {!session && (
-                <p className="text-xs text-slate-600">MD Fitness · Sign in to continue</p>
+                <p className="text-sm text-slate-600">MD Fitness · Sign in to continue</p>
               )}
             </div>
           </div>
@@ -301,7 +301,7 @@ export default function App() {
               onClick={() => setRoute('settings')}
               aria-label="Open settings"
               title="Settings & Strava"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500 text-xs font-semibold text-white ring-2 ring-orange-200 hover:bg-orange-600"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-sm font-semibold text-white ring-2 ring-orange-200 hover:bg-orange-600"
             >
               {getInitials(session.user.email)}
             </button>
@@ -309,7 +309,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-md space-y-4 px-4 pt-20 pb-32">
+      <main className="app-container app-main app-main-content space-y-4">
         {authMessage && (
           <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-950">
             {authMessage}
@@ -420,35 +420,35 @@ export default function App() {
             <p className="text-sm text-slate-600">Choose a workout from Home to get started.</p>
           )
         ) : tab === 'home' ? (
-          <section className="space-y-4">
-            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+          <section className="space-y-3">
+            <div className="rounded-2xl border border-orange-200 bg-orange-50 p-3">
               <h2 className="text-sm font-semibold text-slate-900">Last workout</h2>
               {lastWorkoutLoading ? (
-                <p className="mt-2 text-sm text-slate-600">Loading last workout...</p>
+                <p className="mt-1 text-sm text-slate-600">Loading last workout...</p>
               ) : lastWorkoutError ? (
-                <p className="mt-2 text-sm text-red-700">
+                <p className="mt-1 text-sm text-red-700">
                   Could not load last workout: {lastWorkoutError}
                 </p>
               ) : lastWorkout ? (
-                <div className="mt-2 flex items-center justify-between gap-3">
+                <div className="mt-1 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-900">
                       {lastWorkout.workout_title}
                     </p>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-sm text-slate-600">
                       {new Date(lastWorkout.completed_at).toLocaleDateString()}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-900">
+                  <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-0.5 text-sm font-medium text-orange-900">
                     {lastWorkout.category}
                   </span>
                 </div>
               ) : (
-                <p className="mt-2 text-sm text-slate-600">No completed workouts yet.</p>
+                <p className="mt-1 text-sm text-slate-600">No completed workouts yet.</p>
               )}
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <h2 className="text-sm font-semibold text-slate-900">Your workouts</h2>
               {workoutsLoading ? (
                 <p className="text-sm text-slate-600">Loading workouts...</p>
@@ -457,22 +457,22 @@ export default function App() {
                   No saved workouts yet. Build one to get started.
                 </p>
               ) : (
-                <div className="grid gap-2.5">
+                <div className="grid gap-2">
                   {workouts.map((workout) => (
                     <button
                       key={workout.id}
                       type="button"
                       onClick={() => handleStartWorkoutFromHome(workout)}
-                      className="w-full rounded-2xl border border-orange-200 bg-white p-4 text-left transition hover:border-orange-400 hover:bg-orange-50/60"
+                      className="w-full rounded-2xl border border-orange-200 bg-white p-3 text-left transition hover:border-orange-400 hover:bg-orange-50/60"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-slate-900">{workout.title}</span>
-                        <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-900">
+                        <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-sm font-medium text-orange-900">
                           {workout.category}
                         </span>
                       </div>
                       {workout.notes && (
-                        <p className="mt-1 text-xs text-slate-600">{workout.notes}</p>
+                        <p className="mt-1 text-sm text-slate-600">{workout.notes}</p>
                       )}
                     </button>
                   ))}
@@ -588,9 +588,9 @@ export default function App() {
       {!hideBottomNav && (
         <nav
           aria-label="Primary"
-          className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-lg border-t border-orange-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+          className="app-footer border-t border-orange-200 bg-white"
         >
-          <div className="mx-auto grid max-w-md grid-cols-3">
+          <div className="app-container grid grid-cols-3">
             {(
               [
                 ['home', 'Home'],
@@ -605,7 +605,7 @@ export default function App() {
                   setTab(key)
                   setRoute(key)
                 }}
-                className={`py-3 text-xs font-medium transition ${
+                className={`py-3 text-sm font-medium transition ${
                   tab === key
                     ? 'bg-orange-50 font-semibold text-orange-600'
                     : 'text-slate-600 hover:bg-orange-50/60 hover:text-slate-900'
