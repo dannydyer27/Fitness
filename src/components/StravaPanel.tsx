@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { StravaActivity } from '../types/database'
 
@@ -6,12 +6,13 @@ interface StravaPanelProps {
   userId: string
 }
 
-const STRAVA_CLIENT_ID = import.meta.env.VITE_STRAVA_CLIENT_ID
+const STRAVA_CLIENT_ID = import.meta.env.VITE_STRAVA_CLIENT_ID || '311956'
 
 export function StravaPanel({ userId }: StravaPanelProps) {
   const [activities, setActivities] = useState<StravaActivity[]>([])
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const oauthCodeHandled = useRef(false)
 
   async function loadActivities() {
     const { data, error } = await supabase
@@ -27,7 +28,8 @@ export function StravaPanel({ userId }: StravaPanelProps) {
   async function exchangeCodeIfPresent() {
     const params = new URLSearchParams(window.location.search)
     const code = params.get('code')
-    if (!code) return
+    if (!code || !params.has('scope') || oauthCodeHandled.current) return
+    oauthCodeHandled.current = true
 
     setBusy(true)
     setStatus('Connecting Strava...')
@@ -70,10 +72,6 @@ export function StravaPanel({ userId }: StravaPanelProps) {
   }
 
   function handleConnectStrava() {
-    if (!STRAVA_CLIENT_ID) {
-      setStatus('Missing VITE_STRAVA_CLIENT_ID in env.')
-      return
-    }
     const redirectUri = `${window.location.origin}/`
     const url = new URL('https://www.strava.com/oauth/authorize')
     url.searchParams.set('client_id', STRAVA_CLIENT_ID)

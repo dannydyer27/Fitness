@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import type {
@@ -35,6 +35,7 @@ function getInitials(email?: string | null) {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(false)
+  const oauthCallbackHandled = useRef(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [authMessage, setAuthMessage] = useState<string | null>(null)
@@ -74,6 +75,26 @@ export default function App() {
 
     return () => subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    if (!authReady || oauthCallbackHandled.current) return
+    oauthCallbackHandled.current = true
+
+    const params = new URLSearchParams(window.location.search)
+    const oauthError = params.get('error')
+    if (oauthError) {
+      const description = params.get('error_description')
+      setAuthMessage(
+        `Strava authorization failed: ${description || oauthError}`
+      )
+      window.history.replaceState({}, '', window.location.pathname)
+      return
+    }
+
+    if (params.has('code') && params.has('scope')) {
+      setRoute('settings')
+    }
+  }, [authReady])
 
   useEffect(() => {
     if (!session?.user) {
