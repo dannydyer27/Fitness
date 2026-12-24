@@ -15,6 +15,7 @@ import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
 import { ExerciseImage } from './components/ExerciseImage'
 import { getActivityTone } from './lib/activityColors'
+import { formatDate } from './lib/formatDate'
 
 type Tab = 'home' | 'history' | 'builder'
 type Route = Tab | 'settings' | 'workout'
@@ -465,7 +466,7 @@ export default function App() {
                       {lastWorkout.workout_title}
                     </p>
                     <p className="text-sm text-slate-600">
-                      {new Date(lastWorkout.completed_at).toLocaleDateString()}
+                      {formatDate(lastWorkout.completed_at)}
                     </p>
                   </div>
                   <span

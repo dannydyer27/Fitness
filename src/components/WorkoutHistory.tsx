@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { getActivityTone } from '../lib/activityColors'
+import { formatDate } from '../lib/formatDate'
 import { formatPace } from '../lib/strava'
 import type {
   Exercise,
@@ -207,7 +208,9 @@ export function WorkoutHistory({
             <span>←</span>
             <span>History</span>
           </button>
-          <span className="text-xs font-mono text-slate-600">{selected.dateKey}</span>
+          <span className="text-xs font-mono text-slate-600">
+            {formatDate(selected.dateKey)}
+          </span>
         </div>
 
         {selected.kind === 'strava' ? (
@@ -396,7 +399,7 @@ export function WorkoutHistory({
                 <span className="text-slate-400 text-sm">›</span>
               </div>
               <p className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
-                {item.dateKey}
+                {formatDate(item.dateKey)}
                 {item.kind === 'strava' && item.activity.distance_m != null
                   ? ` · ${(item.activity.distance_m / 1000).toFixed(2)} km`
                   : ''}
