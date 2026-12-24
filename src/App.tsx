@@ -1,7 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
-import type { Exercise, ExerciseCategory, WorkoutCategory, WorkoutExercise } from './types/database'
+import type {
+  Exercise,
+  ExerciseCategory,
+  Workout,
+  WorkoutCategory,
+  WorkoutExercise,
+} from './types/database'
 import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
 import { WorkoutHistory } from './components/WorkoutHistory'
@@ -37,6 +43,9 @@ export default function App() {
   const [activeTemplate, setActiveTemplate] = useState<ActiveTemplate | null>(null)
   const [loggerOpen, setLoggerOpen] = useState(false)
 
+  const [workouts, setWorkouts] = useState<Workout[]>([])
+  const [workoutsLoading, setWorkoutsLoading] = useState(false)
+
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [categoryFilter, setCategoryFilter] = useState<'All' | ExerciseCategory>('All')
   const [loading, setLoading] = useState(true)
@@ -61,6 +70,36 @@ export default function App() {
 
     return () => subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    if (!session?.user) {
+      setWorkouts([])
+      return
+    }
+
+    let active = true
+
+    async function loadWorkouts() {
+      setWorkoutsLoading(true)
+      const { data, error: workoutsError } = await supabase
+        .from('workouts')
+        .select('id, user_id, title, category, notes, created_at')
+        .order('created_at', { ascending: true })
+
+      if (!active) return
+      if (workoutsError) {
+        setError(workoutsError.message)
+      } else {
+        setWorkouts((data as Workout[]) ?? [])
+      }
+      setWorkoutsLoading(false)
+    }
+
+    loadWorkouts()
+    return () => {
+      active = false
+    }
+  }, [session])
 
   useEffect(() => {
     let active = true
@@ -123,6 +162,29 @@ export default function App() {
     setLoggerOpen(false)
     setRoute('home')
     await supabase.auth.signOut()
+  }
+
+  async function handleStartWorkoutFromHome(workout: Workout) {
+    setError(null)
+
+    const { data, error: itemsError } = await supabase
+      .from('workout_exercises')
+      .select('*, exercise:exercises(*)')
+      .eq('workout_id', workout.id)
+      .order('order_index', { ascending: true })
+
+    if (itemsError) {
+      setError(itemsError.message)
+      return
+    }
+
+    setActiveTemplate({
+      id: workout.id,
+      title: workout.title,
+      category: workout.category,
+      items: (data as ActiveTemplate['items']) ?? [],
+    })
+    setLoggerOpen(true)
   }
 
   async function handleAddExercise(e: FormEvent) {
@@ -319,36 +381,70 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">Start a workout</h2>
-                  <p className="text-xs text-slate-600">
-                    Start freestyle or choose a template in Builder
-                  </p>
+              <>
+                <div className="flex items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 p-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">Start a workout</h2>
+                    <p className="text-xs text-slate-600">
+                      Pick a workout below or start freestyle
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab('builder')
+                        setRoute('builder')
+                      }}
+                      className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
+                    >
+                      Builder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTemplate(null)
+                        setLoggerOpen(true)
+                      }}
+                      className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
+                    >
+                      Freestyle
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTab('builder')
-                      setRoute('builder')
-                    }}
-                    className="rounded-xl border border-orange-300 bg-white px-3 py-2 text-xs font-semibold text-orange-900 hover:bg-orange-100"
-                  >
-                    Templates
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTemplate(null)
-                      setLoggerOpen(true)
-                    }}
-                    className="rounded-xl bg-orange-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-orange-600"
-                  >
-                    Freestyle
-                  </button>
+
+                <div className="space-y-2.5">
+                  <h2 className="text-sm font-semibold text-slate-900">Your workouts</h2>
+                  {workoutsLoading ? (
+                    <p className="text-sm text-slate-600">Loading workouts...</p>
+                  ) : workouts.length === 0 ? (
+                    <p className="text-sm text-slate-600">
+                      No workouts found. Add some in Builder or Supabase.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2.5">
+                      {workouts.map((workout) => (
+                        <button
+                          key={workout.id}
+                          type="button"
+                          onClick={() => handleStartWorkoutFromHome(workout)}
+                          className="w-full rounded-2xl border border-orange-200 bg-white p-4 text-left transition hover:border-orange-400 hover:bg-orange-50/60"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900">{workout.title}</span>
+                            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-900">
+                              {workout.category}
+                            </span>
+                          </div>
+                          {workout.notes && (
+                            <p className="mt-1 text-xs text-slate-600">{workout.notes}</p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              </div>
+              </>
             )}
           </section>
         ) : tab === 'history' ? (
