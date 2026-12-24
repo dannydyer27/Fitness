@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Exercise, WorkoutCategory, WorkoutExercise } from '../types/database'
+import { ExerciseImage } from './ExerciseImage'
 
 interface ActiveTemplate {
   id: string
@@ -363,6 +364,12 @@ export function WorkoutLogger({
             }}
           />
         </div>
+        {currentItem.exercise && (
+          <ExerciseImage
+            exercise={currentItem.exercise}
+            className="mt-4 max-h-56 w-full rounded-xl object-cover"
+          />
+        )}
         <h2 className="mt-5 text-xl font-semibold text-slate-900">{exerciseName}</h2>
         <p className="mt-1 text-sm text-slate-600">
           {isStrength

@@ -12,6 +12,7 @@ import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
 import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
+import { ExerciseImage } from './components/ExerciseImage'
 
 type Tab = 'home' | 'history' | 'builder'
 type Route = Tab | 'settings' | 'workout'
@@ -109,7 +110,7 @@ export default function App() {
 
       let query = supabase
         .from('exercises')
-        .select('id, user_id, name, category, muscle_group, created_at')
+        .select('id, user_id, name, category, muscle_group, image_path, created_at')
         .order('name', { ascending: true })
 
       if (categoryFilter !== 'All') {
@@ -197,7 +198,7 @@ export default function App() {
         category: newCategory,
         muscle_group: newMuscleGroup.trim() || null,
       })
-      .select('id, user_id, name, category, muscle_group, created_at')
+      .select('id, user_id, name, category, muscle_group, image_path, created_at')
       .single()
 
     if (insertError) {
@@ -327,9 +328,15 @@ export default function App() {
               ) : (
                 <ul className="divide-y divide-orange-200 rounded-2xl border border-orange-200 bg-orange-50">
                   {exercises.map((ex) => (
-                    <li key={ex.id} className="flex justify-between p-3 text-sm">
-                      <span className="font-medium text-slate-900">{ex.name}</span>
-                      <span className="text-slate-600">{ex.category}</span>
+                    <li key={ex.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ExerciseImage
+                          exercise={ex}
+                          className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                        />
+                        <span className="font-medium text-slate-900">{ex.name}</span>
+                      </div>
+                      <span className="shrink-0 text-slate-600">{ex.category}</span>
                     </li>
                   ))}
                 </ul>
@@ -503,9 +510,15 @@ export default function App() {
             ) : (
               <ul className="divide-y divide-orange-200 rounded-2xl border border-orange-200 bg-orange-50">
                 {exercises.map((ex) => (
-                  <li key={ex.id} className="flex items-center justify-between p-3 text-sm">
-                    <span className="font-medium text-slate-900">{ex.name}</span>
-                    <span className="text-slate-600">
+                  <li key={ex.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ExerciseImage
+                        exercise={ex}
+                        className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                      />
+                      <span className="font-medium text-slate-900">{ex.name}</span>
+                    </div>
+                    <span className="shrink-0 text-slate-600">
                       {ex.category}
                       {ex.muscle_group ? ` · ${ex.muscle_group}` : ''}
                     </span>
