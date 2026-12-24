@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { Exercise, StravaActivity, WorkoutLog } from '../types/database'
+import type {
+  Exercise,
+  StravaActivity,
+  WorkoutCategory,
+  WorkoutLog,
+  WorkoutSession,
+} from '../types/database'
 
 interface WorkoutHistoryProps {
   userId: string
@@ -18,6 +24,13 @@ type HistoryItem =
       title: string
       workoutId: string | null
       logs: WorkoutLog[]
+    }
+  | {
+      kind: 'session'
+      id: string
+      dateKey: string
+      timestamp: string
+      session: WorkoutSession
     }
   | {
       kind: 'strava'
@@ -42,10 +55,14 @@ export function WorkoutHistory({
   onDetailChange,
 }: WorkoutHistoryProps) {
   const [logs, setLogs] = useState<WorkoutLog[]>([])
+  const [sessions, setSessions] = useState<WorkoutSession[]>([])
   const [activities, setActivities] = useState<StravaActivity[]>([])
-  const [filter, setFilter] = useState<'all' | 'strength' | 'Run' | 'Swim'>('all')
+  const [filter, setFilter] = useState<
+    'all' | 'strength' | WorkoutCategory | 'Run' | 'Swim'
+  >('all')
   const [selected, setSelected] = useState<HistoryItem | null>(null)
   const [loading, setLoading] = useState(true)
+  const [historyError, setHistoryError] = useState<string | null>(null)
 
   const exerciseMap = useMemo(
     () => new Map(exercises.map((e) => [e.id, e.name])),
@@ -60,7 +77,8 @@ export function WorkoutHistory({
     let cancelled = false
     async function load() {
       setLoading(true)
-      const [logsRes, stravaRes] = await Promise.all([
+      setHistoryError(null)
+      const [logsRes, stravaRes, sessionsRes] = await Promise.all([
         supabase
           .from('workout_logs')
           .select(
@@ -77,10 +95,21 @@ export function WorkoutHistory({
           .eq('user_id', userId)
           .order('start_date', { ascending: false })
           .limit(50),
+        supabase
+          .from('workout_sessions')
+          .select('id, user_id, workout_id, workout_title, category, completed_at')
+          .eq('user_id', userId)
+          .order('completed_at', { ascending: false })
+          .limit(200),
       ])
       if (cancelled) return
       if (!logsRes.error) setLogs((logsRes.data as WorkoutLog[]) ?? [])
       if (!stravaRes.error) setActivities((stravaRes.data as StravaActivity[]) ?? [])
+      if (sessionsRes.error) {
+        setHistoryError(sessionsRes.error.message)
+      } else {
+        setSessions((sessionsRes.data as WorkoutSession[]) ?? [])
+      }
       setLoading(false)
     }
     load()
@@ -123,14 +152,25 @@ export function WorkoutHistory({
       activity: a,
     }))
 
-    return [...strengthItems, ...stravaItems]
+    const sessionItems: HistoryItem[] = sessions.map((session) => ({
+      kind: 'session',
+      id: session.id,
+      dateKey: session.completed_at.slice(0, 10),
+      timestamp: session.completed_at,
+      session,
+    }))
+
+    return [...strengthItems, ...sessionItems, ...stravaItems]
       .filter((item) => {
         if (filter === 'all') return true
         if (filter === 'strength') return item.kind === 'strength'
+        if (filter === 'Core' || filter === 'Yoga') {
+          return item.kind === 'session' && item.session.category === filter
+        }
         return item.kind === 'strava' && item.activity.type === filter
       })
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
-  }, [logs, activities, filter])
+  }, [logs, sessions, activities, filter])
 
   async function handleDeleteLog(logId: string) {
     const { error } = await supabase
@@ -197,6 +237,27 @@ export function WorkoutHistory({
               </div>
             </div>
           </div>
+        ) : selected.kind === 'session' ? (
+          <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold text-white">
+                  {selected.session.workout_title}
+                </h2>
+                <p className="text-xs text-slate-400">Workout completed</p>
+              </div>
+              <span className="rounded-full bg-orange-500/20 px-2.5 py-0.5 text-xs font-medium text-orange-300">
+                {selected.session.category}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRepeatWorkout(selected.session.workout_id)}
+              className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+            >
+              Repeat
+            </button>
+          </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-4">
@@ -259,6 +320,8 @@ export function WorkoutHistory({
           [
             ['all', 'All'],
             ['strength', 'Strength'],
+            ['Core', 'Core'],
+            ['Yoga', 'Yoga'],
             ['Run', 'Runs'],
             ['Swim', 'Swims'],
           ] as const
@@ -278,6 +341,12 @@ export function WorkoutHistory({
         ))}
       </div>
 
+      {historyError && (
+        <p className="rounded-xl border border-rose-800 bg-rose-950/50 p-3 text-sm text-rose-300">
+          Could not load completed workouts: {historyError}
+        </p>
+      )}
+
       {loading ? (
         <p className="text-sm text-slate-400">Loading history...</p>
       ) : items.length === 0 ? (
@@ -296,16 +365,26 @@ export function WorkoutHistory({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-medium text-white">
-                    {item.kind === 'strava' ? item.activity.name : item.title}
+                    {item.kind === 'strava'
+                      ? item.activity.name
+                      : item.kind === 'session'
+                        ? item.session.workout_title
+                        : item.title}
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                       item.kind === 'strava'
                         ? 'bg-orange-500/20 text-orange-300'
-                        : 'bg-emerald-500/20 text-emerald-300'
+                        : item.kind === 'session'
+                          ? 'bg-orange-500/20 text-orange-300'
+                          : 'bg-emerald-500/20 text-emerald-300'
                     }`}
                   >
-                    {item.kind === 'strava' ? item.activity.type : 'Strength'}
+                    {item.kind === 'strava'
+                      ? item.activity.type
+                      : item.kind === 'session'
+                        ? item.session.category
+                        : 'Strength'}
                   </span>
                 </div>
                 <span className="text-slate-400 text-sm">›</span>
@@ -315,7 +394,11 @@ export function WorkoutHistory({
                 {item.kind === 'strava' && item.activity.distance_m != null
                   ? ` · ${(item.activity.distance_m / 1000).toFixed(2)} km`
                   : ''}
-                {item.kind === 'strength' ? ` · ${item.logs.length} sets` : ''}
+                {item.kind === 'strength'
+                  ? ` · ${item.logs.length} sets`
+                  : item.kind === 'session'
+                    ? ' · Workout complete'
+                    : ''}
               </p>
             </button>
           ))}

@@ -46,6 +46,15 @@ export interface WorkoutLog {
   completed_at: string
 }
 
+export interface WorkoutSession {
+  id: string
+  user_id: string
+  workout_id: string | null
+  workout_title: string
+  category: WorkoutCategory
+  completed_at: string
+}
+
 export interface StravaActivity {
   strava_id: number
   user_id: string

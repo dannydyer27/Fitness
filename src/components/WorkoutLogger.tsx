@@ -57,6 +57,7 @@ export function WorkoutLogger({
   )
   const remainingRef = useRef(initialDuration)
   const audioContextRef = useRef<AudioContext | null>(null)
+  const completionIdRef = useRef<string | null>(null)
 
   const currentItem = activeTemplate.items[currentIndex]
   const totalSets = Math.max(1, currentItem?.target_sets ?? 1)
@@ -138,6 +139,29 @@ export function WorkoutLogger({
     }
   }, [activeTemplate.items, currentIndex])
 
+  const saveWorkoutCompletion = useCallback(async () => {
+    setError(null)
+    setSaving(true)
+    const completionId = completionIdRef.current ?? crypto.randomUUID()
+    completionIdRef.current = completionId
+
+    const { error: insertError } = await supabase.from('workout_sessions').upsert(
+      {
+        id: completionId,
+        user_id: userId,
+        workout_id: activeTemplate.id,
+        workout_title: activeTemplate.title,
+        category: activeTemplate.category ?? 'Strength',
+      },
+      { onConflict: 'id', ignoreDuplicates: true }
+    )
+
+    if (insertError) {
+      setError(insertError.message)
+    }
+    setSaving(false)
+  }, [activeTemplate.category, activeTemplate.id, activeTemplate.title, userId])
+
   const advanceExercise = useCallback((startNextTimedExercise = false) => {
     const nextItem = activeTemplate.items[currentIndex + 1]
     const nextDuration =
@@ -157,36 +181,11 @@ export function WorkoutLogger({
     setError(null)
   }, [activeTemplate.items, currentIndex, isStrength, playBeep, prepareAudio])
 
-  const saveTimedExercise = useCallback(async () => {
-    if (!currentItem || isStrength || saving) return
-
-    setError(null)
-    setSaving(true)
-    const { error: insertError } = await supabase.from('workout_logs').insert({
-      user_id: userId,
-      workout_id: activeTemplate.id,
-      exercise_id: currentItem.exercise_id,
-      set_number: 1,
-      reps: null,
-      weight_kg: null,
-      duration_seconds: currentItem.duration_seconds ?? 30,
-      both_sides: currentItem.both_sides,
-    })
-
-    if (insertError) {
-      setError(insertError.message)
-    } else {
-      advanceExercise(true)
-    }
-    setSaving(false)
-  }, [
-    activeTemplate.id,
-    advanceExercise,
-    currentItem,
-    isStrength,
-    saving,
-    userId,
-  ])
+  const advanceTimedExercise = useCallback(() => {
+    const isLastExercise = currentIndex + 1 >= activeTemplate.items.length
+    advanceExercise(true)
+    if (isLastExercise) void saveWorkoutCompletion()
+  }, [activeTemplate.items.length, advanceExercise, currentIndex, saveWorkoutCompletion])
 
   useEffect(() => {
     if (!('wakeLock' in navigator)) return
@@ -250,11 +249,11 @@ export function WorkoutLogger({
       }
       if (next === 0) {
         setTimerRunning(false)
-        void saveTimedExercise()
+        advanceTimedExercise()
       }
     }, 1000)
     return () => window.clearInterval(interval)
-  }, [announceNextExercise, playBeep, saveTimedExercise, timerRunning])
+  }, [advanceTimedExercise, announceNextExercise, playBeep, timerRunning])
 
   async function handleLogSet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -290,7 +289,11 @@ export function WorkoutLogger({
   function handleSkipExercise() {
     if (saving) return
     setError(null)
-    advanceExercise(!isStrength)
+    if (isStrength) {
+      advanceExercise()
+    } else {
+      advanceTimedExercise()
+    }
   }
 
   function handleTimerToggle() {
@@ -322,7 +325,28 @@ export function WorkoutLogger({
       <section className="space-y-4 rounded-2xl border border-orange-200 bg-orange-50 p-5 text-center">
         <p className="text-2xl" aria-hidden="true">✓</p>
         <h2 className="text-lg font-semibold text-slate-900">Workout complete</h2>
-        <p className="text-sm text-slate-600">Nice work. Your completed exercises have been saved.</p>
+        <p className="text-sm text-slate-600">
+          {isStrength
+            ? 'Nice work. Your completed exercises have been saved.'
+            : saving
+              ? 'Saving your workout completion...'
+              : error
+                ? 'Your workout is complete, but the completion could not be saved.'
+                : 'Nice work. Your workout completion has been saved.'}
+        </p>
+        {!isStrength && error && (
+          <>
+            <p className="text-sm text-red-700">{error}</p>
+            <button
+              type="button"
+              onClick={() => void saveWorkoutCompletion()}
+              disabled={saving}
+              className="w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Retry saving completion'}
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={onExit}
@@ -449,25 +473,14 @@ export function WorkoutLogger({
             <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">
               {formatTime(remainingSeconds)}
             </p>
-            {remainingSeconds === 0 && error ? (
-              <button
-                type="button"
-                onClick={() => void saveTimedExercise()}
-                disabled={saving}
-                className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
-              >
-                {saving ? 'Saving...' : 'Retry save'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleTimerToggle}
-                disabled={saving}
-                className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
-              >
-                {timerRunning ? 'Pause' : 'Start'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleTimerToggle}
+              disabled={saving}
+              className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
+            >
+              {timerRunning ? 'Pause' : 'Start'}
+            </button>
           </div>
         )}
 
