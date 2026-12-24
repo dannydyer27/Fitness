@@ -334,20 +334,35 @@ export function WorkoutHistory({
             ['Run', 'Runs'],
             ['Swim', 'Swims'],
           ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium ${
-              filter === key
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-900 text-slate-300 border border-slate-800'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+        ).map(([key, label]) => {
+          const category: WorkoutCategory | 'Strava' | null =
+            key === 'all'
+              ? null
+              : key === 'strength'
+                ? 'Strength'
+                : key === 'Run' || key === 'Swim'
+                  ? 'Strava'
+                  : key
+          const tone = category ? getActivityTone(category) : null
+          const filterTone = tone
+            ? filter === key
+              ? tone.filterSelected
+              : tone.filterIdle
+            : filter === key
+              ? 'border-slate-300 bg-slate-200 text-slate-900'
+              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium ${filterTone}`}
+            >
+              {label}
+            </button>
+          )
+        })}
       </div>
 
       {historyError && (
