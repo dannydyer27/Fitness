@@ -7,7 +7,6 @@ import type {
   Workout,
   WorkoutCategory,
   WorkoutExercise,
-  WorkoutSession,
 } from './types/database'
 import { WorkoutTemplates } from './components/WorkoutTemplates'
 import { WorkoutLogger } from './components/WorkoutLogger'
@@ -25,6 +24,14 @@ interface ActiveTemplate {
   title: string
   category?: WorkoutCategory
   items: (WorkoutExercise & { exercise?: Exercise })[]
+}
+
+interface RecentWorkout {
+  id: string
+  title: string
+  category: string
+  toneCategory: WorkoutCategory | 'Strava' | 'Swim'
+  completedAt: string
 }
 
 function getInitials(email?: string | null) {
@@ -49,9 +56,9 @@ export default function App() {
 
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [workoutsLoading, setWorkoutsLoading] = useState(false)
-  const [lastWorkout, setLastWorkout] = useState<WorkoutSession | null>(null)
-  const [lastWorkoutLoading, setLastWorkoutLoading] = useState(true)
-  const [lastWorkoutError, setLastWorkoutError] = useState<string | null>(null)
+  const [recentWorkouts, setRecentWorkouts] = useState<RecentWorkout[]>([])
+  const [recentWorkoutsLoading, setRecentWorkoutsLoading] = useState(true)
+  const [recentWorkoutsError, setRecentWorkoutsError] = useState<string | null>(null)
 
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [categoryFilter, setCategoryFilter] = useState<'All' | ExerciseCategory>('All')
@@ -130,9 +137,9 @@ export default function App() {
 
   useEffect(() => {
     if (!session?.user) {
-      setLastWorkout(null)
-      setLastWorkoutLoading(false)
-      setLastWorkoutError(null)
+      setRecentWorkouts([])
+      setRecentWorkoutsLoading(false)
+      setRecentWorkoutsError(null)
       return
     }
 
@@ -141,33 +148,105 @@ export default function App() {
     const userId = session.user.id
     let active = true
 
-    async function loadLastWorkout() {
-      setLastWorkoutLoading(true)
-      setLastWorkoutError(null)
+    async function loadRecentWorkouts() {
+      setRecentWorkoutsLoading(true)
+      setRecentWorkoutsError(null)
 
-      const { data, error: queryError } = await supabase
-        .from('workout_sessions')
-        .select('id, user_id, workout_id, workout_title, category, completed_at')
-        .eq('user_id', userId)
-        .order('completed_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
+      const [sessionsRes, stravaRes, logsRes] = await Promise.all([
+        supabase
+          .from('workout_sessions')
+          .select('id, workout_id, workout_title, category, completed_at')
+          .eq('user_id', userId)
+          .order('completed_at', { ascending: false })
+          .limit(200),
+        supabase
+          .from('strava_activities')
+          .select('strava_id, name, type, start_date')
+          .eq('user_id', userId)
+          .order('start_date', { ascending: false })
+          .limit(50),
+        supabase
+          .from('workout_logs')
+          .select('id, workout_id, completed_at')
+          .eq('user_id', userId)
+          .order('completed_at', { ascending: false })
+          .limit(200),
+      ])
 
       if (!active) return
-      if (queryError) {
-        setLastWorkoutError(queryError.message)
-        setLastWorkout(null)
-      } else {
-        setLastWorkout((data as WorkoutSession | null) ?? null)
+
+      const items: RecentWorkout[] = []
+      if (!sessionsRes.error) {
+        for (const row of sessionsRes.data ?? []) {
+          items.push({
+            id: `session-${row.id}`,
+            title: row.workout_title,
+            category: row.category,
+            toneCategory: row.category,
+            completedAt: row.completed_at,
+          })
+        }
       }
-      setLastWorkoutLoading(false)
+      if (!stravaRes.error) {
+        for (const activity of stravaRes.data ?? []) {
+          items.push({
+            id: `strava-${activity.strava_id}`,
+            title: activity.name,
+            category: activity.type,
+            toneCategory: activity.type === 'Swim' ? 'Swim' : 'Strava',
+            completedAt: activity.start_date,
+          })
+        }
+      }
+      if (!logsRes.error) {
+        const groupedLogs = new Map<
+          string,
+          { workoutId: string | null; completedAt: string }
+        >()
+        for (const row of logsRes.data ?? []) {
+          const day = row.completed_at.slice(0, 10)
+          const key = `${day}::${row.workout_id ?? 'freestyle'}`
+          if (!groupedLogs.has(key)) {
+            groupedLogs.set(key, {
+              workoutId: row.workout_id,
+              completedAt: row.completed_at,
+            })
+          }
+        }
+
+        for (const [key, row] of groupedLogs) {
+          items.push({
+            id: `strength-${key}`,
+            title: row.workoutId
+              ? workouts.find((workout) => workout.id === row.workoutId)?.title ??
+                'Workout Session'
+              : 'Freestyle Session',
+            category: 'Strength',
+            toneCategory: 'Strength',
+            completedAt: row.completedAt,
+          })
+        }
+      }
+
+      setRecentWorkouts(
+        items
+          .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+          .slice(0, 3)
+      )
+      const errors = [sessionsRes.error, stravaRes.error, logsRes.error]
+        .filter((queryError) => queryError !== null)
+        .map((queryError) => queryError.message)
+      setRecentWorkoutsError(
+        errors.length ? `Could not load all recent workouts: ${errors.join('; ')}` : null
+      )
+      setRecentWorkoutsLoading(false)
     }
 
-    void loadLastWorkout()
+    void loadRecentWorkouts()
     return () => {
       active = false
     }
-  }, [route, session])
+  }, [route, session, workouts])
 
   useEffect(() => {
     let active = true
@@ -294,10 +373,6 @@ export default function App() {
         : tab === 'history'
           ? 'History'
           : 'Builder'
-  const lastWorkoutTone = lastWorkout
-    ? getActivityTone(lastWorkout.category)
-    : null
-
   return (
     <div className="app-shell bg-white text-slate-900">
       <header className="app-header border-b border-orange-200 bg-white">
@@ -447,37 +522,42 @@ export default function App() {
           )
         ) : tab === 'home' ? (
           <section className="space-y-3">
-            <div
-              className={`home-workout-panel rounded-2xl border p-3 ${
-                lastWorkoutTone?.panel ?? 'border-slate-200 bg-slate-50'
-              }`}
-            >
-              <h2 className="text-sm font-semibold text-slate-900">Last workout</h2>
-              {lastWorkoutLoading ? (
-                <p className="mt-1 text-sm text-slate-600">Loading last workout...</p>
-              ) : lastWorkoutError ? (
-                <p className="mt-1 text-sm text-red-700">
-                  Could not load last workout: {lastWorkoutError}
-                </p>
-              ) : lastWorkout ? (
-                <div className="mt-1 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {lastWorkout.workout_title}
-                    </p>
-                    <p className="text-sm text-slate-600">
-                      {formatDate(lastWorkout.completed_at)}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium ${lastWorkoutTone?.badge ?? ''}`}
-                  >
-                    {lastWorkout.category}
-                  </span>
-                </div>
-              ) : (
-                <p className="mt-1 text-sm text-slate-600">No completed workouts yet.</p>
+            <div className="home-workout-panel rounded-2xl border border-slate-200 bg-slate-50 p-3">
+              <h2 className="text-sm font-semibold text-slate-900">Last 3 workouts</h2>
+              {recentWorkoutsError && (
+                <p className="mt-1 text-sm text-red-700">{recentWorkoutsError}</p>
               )}
+              {recentWorkoutsLoading ? (
+                <p className="mt-1 text-sm text-slate-600">Loading recent workouts...</p>
+              ) : recentWorkouts.length > 0 ? (
+                <ul className="mt-1 divide-y divide-slate-200">
+                  {recentWorkouts.map((workout) => {
+                    const tone = getActivityTone(workout.toneCategory)
+                    return (
+                      <li
+                        key={workout.id}
+                        className="flex min-w-0 items-center justify-between gap-2 py-2"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-medium text-slate-900">
+                            {workout.title}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone.badge}`}
+                          >
+                            {workout.category}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-xs text-slate-600">
+                          {formatDate(workout.completedAt)}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : !recentWorkoutsError ? (
+                <p className="mt-1 text-sm text-slate-600">No completed workouts yet.</p>
+              ) : null}
             </div>
 
             <div className="space-y-2">

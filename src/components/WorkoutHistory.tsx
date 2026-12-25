@@ -46,7 +46,9 @@ type HistoryItem =
 function getHistoryTone(item: HistoryItem) {
   const category =
     item.kind === 'strava'
-      ? 'Strava'
+      ? item.activity.type === 'Swim'
+        ? 'Swim'
+        : 'Strava'
       : item.kind === 'session'
         ? item.session.category
         : 'Strength'
@@ -335,12 +337,14 @@ export function WorkoutHistory({
             ['Swim', 'Swims'],
           ] as const
         ).map(([key, label]) => {
-          const category: WorkoutCategory | 'Strava' | null =
+          const category: WorkoutCategory | 'Strava' | 'Swim' | null =
             key === 'all'
               ? null
               : key === 'strength'
                 ? 'Strength'
-                : key === 'Run' || key === 'Swim'
+                : key === 'Swim'
+                  ? 'Swim'
+                  : key === 'Run'
                   ? 'Strava'
                   : key
           const tone = category ? getActivityTone(category) : null

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { getActivityTone } from '../lib/activityColors'
 import { formatPace } from '../lib/strava'
 import type { StravaActivity } from '../types/database'
 
@@ -124,11 +125,16 @@ export function StravaPanel({ userId }: StravaPanelProps) {
         ) : (
           activities.map((a) => {
             const pace = formatPace(a)
+            const tone = getActivityTone(a.type === 'Swim' ? 'Swim' : 'Strava')
             return (
               <li key={a.strava_id} className="p-3 text-sm flex items-center justify-between">
                 <div>
                   <span className="font-medium text-white">{a.name}</span>
-                  <span className="ml-2 text-xs text-slate-400">{a.type}</span>
+                  <span
+                    className={`ml-2 rounded-full px-2 py-0.5 text-xs ${tone.badge}`}
+                  >
+                    {a.type}
+                  </span>
                 </div>
                 <span className="font-mono text-xs text-slate-200">
                   {a.distance_m != null ? `${(a.distance_m / 1000).toFixed(2)} km` : ''}

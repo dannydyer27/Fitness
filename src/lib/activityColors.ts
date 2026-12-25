@@ -1,6 +1,6 @@
 import type { WorkoutCategory } from '../types/database'
 
-export function getActivityTone(category: WorkoutCategory | 'Strava') {
+export function getActivityTone(category: WorkoutCategory | 'Strava' | 'Swim') {
   switch (category) {
     case 'Strava':
       return {
@@ -10,6 +10,15 @@ export function getActivityTone(category: WorkoutCategory | 'Strava') {
         filterIdle: 'border-orange-200 bg-orange-50 text-orange-900 hover:bg-orange-100',
         hover: 'hover:border-orange-300',
         divider: 'divide-orange-200',
+      }
+    case 'Swim':
+      return {
+        panel: 'border-blue-200 bg-blue-50',
+        badge: 'bg-blue-100 text-blue-900',
+        filterSelected: 'border-blue-300 bg-blue-100 text-blue-900',
+        filterIdle: 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100',
+        hover: 'hover:border-blue-300',
+        divider: 'divide-blue-200',
       }
     case 'Strength':
       return {
@@ -31,12 +40,12 @@ export function getActivityTone(category: WorkoutCategory | 'Strava') {
       }
     case 'Core':
       return {
-        panel: 'border-blue-200 bg-blue-50',
-        badge: 'bg-blue-100 text-blue-900',
-        filterSelected: 'border-blue-300 bg-blue-100 text-blue-900',
-        filterIdle: 'border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100',
-        hover: 'hover:border-blue-300',
-        divider: 'divide-blue-200',
+        panel: 'border-purple-200 bg-purple-50',
+        badge: 'bg-purple-100 text-purple-900',
+        filterSelected: 'border-purple-300 bg-purple-100 text-purple-900',
+        filterIdle: 'border-purple-200 bg-purple-50 text-purple-900 hover:bg-purple-100',
+        hover: 'hover:border-purple-300',
+        divider: 'divide-purple-200',
       }
   }
 }
