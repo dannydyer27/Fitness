@@ -381,6 +381,7 @@ export function WorkoutHistory({
         <div className="space-y-2.5">
           {items.map((item) => {
             const tone = getHistoryTone(item)
+            const pace = item.kind === 'strava' ? formatPace(item.activity) : null
             return (
               <button
                 key={`${item.kind}-${item.id}`}
@@ -414,6 +415,7 @@ export function WorkoutHistory({
                   {item.kind === 'strava' && item.activity.distance_m != null
                     ? ` · ${(item.activity.distance_m / 1000).toFixed(2)} km`
                     : ''}
+                  {pace ? ` · Pace ${pace}` : ''}
                   {item.kind === 'strength'
                     ? ` · ${item.logs.length} sets`
                     : item.kind === 'session'

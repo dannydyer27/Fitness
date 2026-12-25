@@ -40,6 +40,8 @@ function formatTime(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+const TIMED_EXERCISE_REST_SECONDS = 5
+
 export function WorkoutLogger({
   userId,
   activeTemplate,
@@ -55,6 +57,8 @@ export function WorkoutLogger({
   )
   const [remainingSeconds, setRemainingSeconds] = useState(initialDuration)
   const [timerRunning, setTimerRunning] = useState(false)
+  const [timerPhase, setTimerPhase] = useState<'exercise' | 'rest'>('exercise')
+  const [currentSide, setCurrentSide] = useState<'left' | 'right'>('left')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [audioMessage, setAudioMessage] = useState<string | null>(null)
@@ -169,11 +173,14 @@ export function WorkoutLogger({
       return
     }
 
+    const currentItem = activeTemplate.items[currentIndex]
     const nextItem = activeTemplate.items[currentIndex + 1]
-    const nextExercise = nextItem?.exercise?.name ?? 'the next exercise'
-    const announcement = nextItem
-      ? `Next exercise: ${nextExercise}`
-      : 'Final exercise. Workout complete after this.'
+    const announcement =
+      currentItem?.both_sides && currentSide === 'left'
+        ? `Switch to the right side: ${currentItem.exercise?.name ?? 'this exercise'}`
+        : nextItem
+          ? `Next exercise: ${nextItem.exercise?.name ?? 'the next exercise'}`
+          : 'Final exercise. Workout complete after this.'
 
     try {
       window.speechSynthesis.cancel()
@@ -186,7 +193,7 @@ export function WorkoutLogger({
       const message = speechError instanceof Error ? ` ${speechError.message}` : ''
       setAudioMessage(`Could not announce the next exercise.${message}`)
     }
-  }, [activeTemplate.items, currentIndex])
+  }, [activeTemplate.items, currentIndex, currentSide])
 
   const saveWorkoutCompletion = useCallback(async () => {
     setError(null)
@@ -230,11 +237,37 @@ export function WorkoutLogger({
     setError(null)
   }, [activeTemplate.items, currentIndex, isStrength, playBeep, prepareAudio])
 
+  const advanceTimedItem = useCallback(() => {
+    const nextIndex = currentIndex + 1
+    if (nextIndex >= activeTemplate.items.length) {
+      setTimerRunning(false)
+      setCurrentIndex(activeTemplate.items.length)
+      void saveWorkoutCompletion()
+      return
+    }
+
+    setCurrentIndex(nextIndex)
+    setCurrentSide('left')
+    setTimerPhase('rest')
+    remainingRef.current = TIMED_EXERCISE_REST_SECONDS
+    setRemainingSeconds(TIMED_EXERCISE_REST_SECONDS)
+    setTimerRunning(true)
+    setError(null)
+  }, [activeTemplate.items.length, currentIndex, saveWorkoutCompletion])
+
   const advanceTimedExercise = useCallback(() => {
-    const isLastExercise = currentIndex + 1 >= activeTemplate.items.length
-    advanceExercise(true)
-    if (isLastExercise) void saveWorkoutCompletion()
-  }, [activeTemplate.items.length, advanceExercise, currentIndex, saveWorkoutCompletion])
+    const item = activeTemplate.items[currentIndex]
+    if (item?.both_sides && currentSide === 'left') {
+      const duration = Math.max(1, item.duration_seconds ?? 30)
+      setCurrentSide('right')
+      remainingRef.current = duration
+      setRemainingSeconds(duration)
+      playBeep(880)
+      return
+    }
+
+    advanceTimedItem()
+  }, [activeTemplate.items, advanceTimedItem, currentIndex, currentSide, playBeep])
 
   useEffect(() => {
     if (!('wakeLock' in navigator)) return
@@ -292,17 +325,31 @@ export function WorkoutLogger({
       const next = Math.max(0, remainingRef.current - 1)
       remainingRef.current = next
       setRemainingSeconds(next)
-      if (next === 10) {
+      if (timerPhase === 'exercise' && next === 10) {
         playBeep(660)
         announceNextExercise()
       }
       if (next === 0) {
-        setTimerRunning(false)
-        advanceTimedExercise()
+        if (timerPhase === 'rest') {
+          const duration = Math.max(1, currentItem?.duration_seconds ?? 30)
+          setTimerPhase('exercise')
+          remainingRef.current = duration
+          setRemainingSeconds(duration)
+          playBeep(880)
+        } else {
+          advanceTimedExercise()
+        }
       }
     }, 1000)
     return () => window.clearInterval(interval)
-  }, [advanceTimedExercise, announceNextExercise, playBeep, timerRunning])
+  }, [
+    advanceTimedExercise,
+    announceNextExercise,
+    currentItem?.duration_seconds,
+    playBeep,
+    timerPhase,
+    timerRunning,
+  ])
 
   async function handleLogSet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -340,8 +387,16 @@ export function WorkoutLogger({
     setError(null)
     if (isStrength) {
       advanceExercise()
+    } else if (timerPhase === 'rest') {
+      const duration = Math.max(1, currentItem?.duration_seconds ?? 30)
+      setTimerPhase('exercise')
+      remainingRef.current = duration
+      setRemainingSeconds(duration)
+      prepareAudio()
+      playBeep(880)
+      setTimerRunning(true)
     } else {
-      advanceTimedExercise()
+      advanceTimedItem()
     }
   }
 
@@ -464,12 +519,21 @@ export function WorkoutLogger({
         <p className="mt-1 text-sm text-slate-600">
           {isStrength
             ? `${totalSets} ${totalSets === 1 ? 'set' : 'sets'} · ${currentItem.target_reps ?? 'reps'} reps`
-            : `Timed · ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}`}
-          {currentItem.both_sides ? ' · Both sides' : ''}
+            : timerPhase === 'rest'
+              ? `Rest · next exercise ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}`
+              : `Timed · ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}${
+                  currentItem.both_sides
+                    ? ` · ${currentSide === 'left' ? 'Left' : 'Right'} side`
+                    : ''
+                }`}
         </p>
         <p className="mt-2 text-sm text-slate-700">
-          <span className="font-medium">Next:</span>{' '}
-          {nextItem?.exercise?.name ?? (nextItem ? 'Next exercise' : 'Workout complete')}
+          <span className="font-medium">{timerPhase === 'rest' ? 'Starting:' : 'Next:'}</span>{' '}
+          {timerPhase === 'rest'
+            ? exerciseName
+            : !isStrength && currentItem.both_sides && currentSide === 'left'
+              ? `Right side — ${exerciseName}`
+              : nextItem?.exercise?.name ?? (nextItem ? 'Next exercise' : 'Workout complete')}
         </p>
         {currentItem.notes && (
           <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-sm text-slate-700">
@@ -536,6 +600,9 @@ export function WorkoutLogger({
           </form>
         ) : (
           <div className="space-y-4 text-center">
+            {timerPhase === 'rest' && (
+              <p className="text-sm font-medium text-slate-700">Rest before next exercise</p>
+            )}
             <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">
               {formatTime(remainingSeconds)}
             </p>
@@ -545,7 +612,13 @@ export function WorkoutLogger({
               disabled={saving}
               className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
             >
-              {timerRunning ? 'Pause' : 'Start'}
+              {timerRunning
+                ? timerPhase === 'rest'
+                  ? 'Pause rest'
+                  : 'Pause'
+                : timerPhase === 'rest'
+                  ? 'Start rest'
+                  : 'Start'}
             </button>
           </div>
         )}
@@ -558,7 +631,7 @@ export function WorkoutLogger({
           disabled={saving}
           className="mt-3 w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
         >
-          Skip exercise
+          {!isStrength && timerPhase === 'rest' ? 'Skip rest' : 'Skip exercise'}
         </button>
       </div>
     </section>
