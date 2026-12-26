@@ -71,7 +71,7 @@
 
 .wk-bar {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto 36px auto;
   align-items: center;
   gap: 8px;
 }
@@ -107,6 +107,33 @@
   border-radius: 50%;
   background: var(--wk-card);
   font-size: 20px;
+}
+
+.wk .wk-icon.wk-back {
+  width: 44px;
+  height: 44px;
+  border-color: var(--wk-accent);
+  background: var(--wk-accent);
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.wk .wk-pause {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--wk-line);
+  border-radius: 18px;
+  background: var(--wk-card);
+  color: var(--wk-accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wk .wk-pause:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .wk .wk-finish {

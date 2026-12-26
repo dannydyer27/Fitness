@@ -47,6 +47,7 @@ interface PausedTimer {
 interface WorkoutProgress {
   sessionId: string
   startedAt: number
+  pausedAt: number | null
   currentExerciseId: string
   exercises: Record<string, ExerciseProgress>
   saveAttempted: boolean
@@ -149,6 +150,7 @@ function makeInitialProgress(
   return {
     sessionId: crypto.randomUUID(),
     startedAt: Date.now(),
+    pausedAt: null,
     currentExerciseId: items[0]?.id ?? '',
     exercises,
     saveAttempted: false,
@@ -237,6 +239,10 @@ function loadProgress(
       progress: {
         sessionId: parsed.sessionId,
         startedAt: parsed.startedAt,
+        pausedAt:
+          typeof parsed.pausedAt === 'number' && Number.isFinite(parsed.pausedAt)
+            ? parsed.pausedAt
+            : null,
         currentExerciseId,
         exercises,
         saveAttempted: parsed.saveAttempted === true,
@@ -518,7 +524,9 @@ export function WorkoutLogger({
   const completionCueForRef = useRef<string | null>(null)
   const restTransitionForRef = useRef<number | null>(null)
   const isStrength = activeTemplate.category === 'Strength'
-  const isLocked = progress.saveAttempted || isSaving || saveError !== null
+  const isWorkoutPaused = progress.pausedAt !== null
+  const isLocked =
+    isWorkoutPaused || progress.saveAttempted || isSaving || saveError !== null
 
   const prepareAudio = useCallback(() => {
     if (!('AudioContext' in window)) {
@@ -595,7 +603,11 @@ export function WorkoutLogger({
         )
     )
   }, 0)
-  const elapsedSeconds = Math.max(0, Math.floor((now - progress.startedAt) / 1000))
+  const timerNow = progress.pausedAt ?? now
+  const elapsedSeconds = Math.max(
+    0,
+    Math.floor((timerNow - progress.startedAt) / 1000)
+  )
   const imageItem = activeTemplate.items.find((item) => item.id === expandedImageFor)
   const visibleError = [externalError, saveError, storageError, historyError, audioError]
     .filter(Boolean)
@@ -639,7 +651,13 @@ export function WorkoutLogger({
     const hasActiveTimer = activeTemplate.items.some((item) =>
       progress.exercises[item.id]?.sets.some((set) => set.timerEndsAt != null)
     )
-    if (progress.pausedTimer || (!hasActiveTimer && progress.restEndsAt == null)) return
+    if (
+      progress.pausedAt != null ||
+      progress.pausedTimer ||
+      (!hasActiveTimer && progress.restEndsAt == null)
+    ) {
+      return
+    }
 
     const interval = window.setInterval(() => {
       const tickAt = Date.now()
@@ -661,7 +679,9 @@ export function WorkoutLogger({
 
         playBeep(880)
         setProgress((current) => {
-          if (current.restEndsAt !== progress.restEndsAt) return current
+          if (current.pausedAt != null || current.restEndsAt !== progress.restEndsAt) {
+            return current
+          }
           return startTimedExercise(current, item, tickAt)
         })
         return
@@ -696,7 +716,12 @@ export function WorkoutLogger({
         const currentSet = current.exercises[activeTimer.item.id]?.sets.find(
           (set) => set.id === activeTimer.set.id
         )
-        if (currentSet?.timerEndsAt !== activeTimer.set.timerEndsAt) return current
+        if (
+          current.pausedAt != null ||
+          currentSet?.timerEndsAt !== activeTimer.set.timerEndsAt
+        ) {
+          return current
+        }
         return advanceTimedSet(
           current,
           activeTimer.item,
@@ -788,6 +813,41 @@ export function WorkoutLogger({
     } else {
       setProgress(selected)
     }
+  }
+
+  function toggleWorkoutPause() {
+    const toggledAt = Date.now()
+    setProgress((current) => {
+      if (current.pausedAt == null) {
+        return { ...current, pausedAt: toggledAt }
+      }
+
+      const pausedDuration = Math.max(0, toggledAt - current.pausedAt)
+      return {
+        ...current,
+        startedAt: current.startedAt + pausedDuration,
+        pausedAt: null,
+        restEndsAt:
+          current.restEndsAt == null
+            ? null
+            : current.restEndsAt + pausedDuration,
+        exercises: Object.fromEntries(
+          Object.entries(current.exercises).map(([exerciseId, exercise]) => [
+            exerciseId,
+            {
+              ...exercise,
+              sets: exercise.sets.map((set) => ({
+                ...set,
+                timerEndsAt:
+                  set.timerEndsAt == null
+                    ? null
+                    : set.timerEndsAt + pausedDuration,
+              })),
+            },
+          ])
+        ),
+      }
+    })
   }
 
   function updateSet(
@@ -1314,20 +1374,30 @@ export function WorkoutLogger({
         <div className="wk-bar">
           <button
             type="button"
-            className="wk-icon"
+            className="wk-icon wk-back"
             aria-label="Minimise workout"
             onClick={onCollapse}
           >
-            ⌄
+            {'<'}
           </button>
           <div className="wk-titles">
             <h1 className="wk-title">
               {activeTemplate.title}
             </h1>
             <div className="wk-sub">
+              {isWorkoutPaused ? 'Paused · ' : ''}
               {formatElapsed(elapsedSeconds)} · {completedSets}/{totalSets} sets
             </div>
           </div>
+          <button
+            type="button"
+            className="wk-pause"
+            aria-pressed={isWorkoutPaused}
+            disabled={isSaving || progress.saveAttempted}
+            onClick={toggleWorkoutPause}
+          >
+            {isWorkoutPaused ? 'Resume' : 'Pause'}
+          </button>
           <details className="wk-menu">
             <summary
               className="wk-icon"
@@ -1518,12 +1588,12 @@ export function WorkoutLogger({
                   (progress.pausedTimer?.phase === 'exercise' &&
                     progress.pausedTimer.setId === set.id)
                 const remainingSeconds = isRestSet && progress.restEndsAt != null
-                  ? Math.max(0, Math.ceil((progress.restEndsAt - now) / 1000))
+                  ? Math.max(0, Math.ceil((progress.restEndsAt - timerNow) / 1000))
                   : isPausedSet
                     ? Math.ceil((progress.pausedTimer?.remainingMs ?? 0) / 1000)
                     : set.timerEndsAt == null
                       ? timedSetDuration(set)
-                      : Math.max(0, Math.ceil((set.timerEndsAt - now) / 1000))
+                      : Math.max(0, Math.ceil((set.timerEndsAt - timerNow) / 1000))
                 const timerIsActive = set.timerEndsAt != null || isRestSet
                 return (
                   <div key={set.id} className="wk-set-block">
