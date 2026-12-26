@@ -212,11 +212,14 @@
 }
 .fx-current-workout-icon .fx-tab-icon { width: 20px; height: 20px; }
 .fx-current-workout-icon .fx-tab-icon path { fill: #fff; stroke: #fff; stroke-width: 1.5; }
+.fx-current-workout-tab { min-width: 0; }
 .fx-current-workout-label {
   display: block;
+  width: 100%;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: center;
   white-space: nowrap;
 }
 

@@ -40,6 +40,15 @@ function formatTime(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+function formatElapsed(seconds: number) {
+  const hours = Math.floor(seconds / 3600)
+  if (hours === 0) return formatTime(seconds)
+
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const remainingSeconds = seconds % 60
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`
+}
+
 const TIMED_EXERCISE_REST_SECONDS = 5
 
 export function WorkoutLogger({
@@ -52,6 +61,7 @@ export function WorkoutLogger({
     ? 0
     : Math.max(1, activeTemplate.items[0]?.duration_seconds ?? 30)
   const [currentIndex, setCurrentIndex] = useState(0)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [instructionsOpenFor, setInstructionsOpenFor] = useState<string | null>(null)
   const [setEntries, setSetEntries] = useState(() =>
     createSetEntries(activeTemplate.items[0])
@@ -79,6 +89,14 @@ export function WorkoutLogger({
   const exerciseInstructions =
     currentItem?.exercise?.instructions?.trim() || currentItem?.notes?.trim()
   const instructionsOpen = instructionsOpenFor === currentItem?.id
+
+  useEffect(() => {
+    const startedAt = Date.now()
+    const interval = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000))
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     const exerciseId = currentItem?.exercise_id
@@ -484,9 +502,14 @@ export function WorkoutLogger({
       <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
         <div className="flex items-center justify-between text-xs text-slate-600">
           <span>{activeTemplate.title}</span>
-          <span>
-            Exercise {currentIndex + 1} of {activeTemplate.items.length}
-          </span>
+          <div className="text-right">
+            <span className="block">
+              Exercise {currentIndex + 1} of {activeTemplate.items.length}
+            </span>
+            <span className="block font-semibold text-slate-700">
+              Elapsed {formatElapsed(elapsedSeconds)}
+            </span>
+          </div>
         </div>
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-orange-100">
           <div
@@ -496,6 +519,39 @@ export function WorkoutLogger({
             }}
           />
         </div>
+        {!isStrength && (
+          <div className="mt-4 space-y-3 rounded-xl border border-orange-200 bg-white p-3 text-center">
+            {timerPhase === 'rest' && (
+              <p className="text-sm font-medium text-slate-700">Rest before next exercise</p>
+            )}
+            <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">
+              {formatTime(remainingSeconds)}
+            </p>
+            <button
+              type="button"
+              onClick={handleTimerToggle}
+              disabled={saving}
+              className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
+            >
+              {timerRunning
+                ? timerPhase === 'rest'
+                  ? 'Pause rest'
+                  : 'Pause'
+                : timerPhase === 'rest'
+                  ? 'Start rest'
+                  : 'Start'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSkipExercise}
+              disabled={saving}
+              className="w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+            >
+              {timerPhase === 'rest' ? 'Skip rest' : 'Skip exercise'}
+            </button>
+            {error && <p className="text-sm text-red-700">{error}</p>}
+          </div>
+        )}
         <div className="mt-4 flex items-start gap-3">
           {currentItem.exercise && (
             <ExerciseImage
@@ -544,17 +600,17 @@ export function WorkoutLogger({
             )}
           </p>
         )}
-        <p className="mt-1 text-sm text-slate-600">
-          {isStrength
-            ? `${totalSets} ${totalSets === 1 ? 'set' : 'sets'} · ${currentItem.target_reps ?? 'reps'} reps`
-            : timerPhase === 'rest'
+        {isStrength ? (
+          <p className="mt-1 text-sm text-slate-600">
+            {totalSets} {totalSets === 1 ? 'set' : 'sets'} · {currentItem.target_reps ?? 'reps'} reps
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-slate-600">
+            {timerPhase === 'rest'
               ? `Rest · next exercise ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}`
-              : `Timed · ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}${
-                  currentItem.both_sides
-                    ? ` · ${currentSide === 'left' ? 'Left' : 'Right'} side`
-                    : ''
-                }`}
-        </p>
+              : `Timed${currentItem.both_sides ? ` · ${currentSide === 'left' ? 'Left' : 'Right'} side` : ''}`}
+          </p>
+        )}
         <p className="mt-2 text-sm text-slate-700">
           <span className="font-medium">{timerPhase === 'rest' ? 'Starting:' : 'Next:'}</span>{' '}
           {timerPhase === 'rest'
@@ -565,8 +621,8 @@ export function WorkoutLogger({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
-        {isStrength ? (
+      {isStrength && (
+        <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
           <form onSubmit={handleLogSet} className="space-y-4">
             <div className="grid grid-cols-[3rem_1fr_1fr] gap-2 text-xs font-medium text-slate-600">
               <span>Set</span>
@@ -621,42 +677,18 @@ export function WorkoutLogger({
               {saving ? 'Saving...' : 'Save sets and continue'}
             </button>
           </form>
-        ) : (
-          <div className="space-y-4 text-center">
-            {timerPhase === 'rest' && (
-              <p className="text-sm font-medium text-slate-700">Rest before next exercise</p>
-            )}
-            <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">
-              {formatTime(remainingSeconds)}
-            </p>
-            <button
-              type="button"
-              onClick={handleTimerToggle}
-              disabled={saving}
-              className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
-            >
-              {timerRunning
-                ? timerPhase === 'rest'
-                  ? 'Pause rest'
-                  : 'Pause'
-                : timerPhase === 'rest'
-                  ? 'Start rest'
-                  : 'Start'}
-            </button>
-          </div>
-        )}
+          {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
 
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-
-        <button
-          type="button"
-          onClick={handleSkipExercise}
-          disabled={saving}
-          className="mt-3 w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
-        >
-          {!isStrength && timerPhase === 'rest' ? 'Skip rest' : 'Skip exercise'}
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleSkipExercise}
+            disabled={saving}
+            className="mt-3 w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+          >
+            Skip exercise
+          </button>
+        </div>
+      )}
     </section>
   )
 }

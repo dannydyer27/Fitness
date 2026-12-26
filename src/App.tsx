@@ -413,6 +413,15 @@ export default function App() {
         : tab === 'history'
           ? 'History'
           : 'Builder'
+  const footerTabs: { key: Tab | 'currentWorkout'; label: string }[] = [
+    { key: 'home', label: 'Home' },
+    ...(activeTemplate
+      ? [{ key: 'currentWorkout' as const, label: activeTemplate.title }]
+      : []),
+    { key: 'history', label: 'History' },
+    { key: 'builder', label: 'Builder' },
+  ]
+
   return (
     <div className="app-shell bg-white text-slate-900">
       <header className="app-header fx-header">
@@ -723,40 +732,39 @@ export default function App() {
           className="app-footer fx-tabs"
         >
           <div className={`app-container grid ${activeTemplate ? 'grid-cols-4' : 'grid-cols-3'}`}>
-            {(
-              [
-                ['home', 'Home'],
-                ['history', 'History'],
-                ['builder', 'Builder'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                aria-current={route === key ? 'page' : undefined}
-                onClick={() => {
-                  setTab(key)
-                  setRoute(key)
-                }}
-                className="fx-tab"
-              >
-                <TabIcon name={key} />
-                {label}
-              </button>
-            ))}
-            {activeTemplate && (
-              <button
-                type="button"
-                aria-current={route === 'workout' ? 'page' : undefined}
-                onClick={() => setRoute('workout')}
-                className="fx-tab fx-current-workout-tab"
-              >
-                <span className="fx-current-workout-icon">
-                  <TabIcon name="currentWorkout" />
-                </span>
-                <span className="fx-current-workout-label">{activeTemplate.title}</span>
-              </button>
-            )}
+            {footerTabs.map(({ key, label }) => {
+              const workoutTab = key === 'currentWorkout'
+              const tabRoute: Route = workoutTab ? 'workout' : key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-current={route === tabRoute ? 'page' : undefined}
+                  onClick={() => {
+                    if (workoutTab) {
+                      setRoute('workout')
+                    } else {
+                      setTab(key)
+                      setRoute(key)
+                    }
+                  }}
+                  className={`fx-tab${workoutTab ? ' fx-current-workout-tab' : ''}`}
+                >
+                  {workoutTab ? (
+                    <span className="fx-current-workout-icon">
+                      <TabIcon name="currentWorkout" />
+                    </span>
+                  ) : (
+                    <TabIcon name={key} />
+                  )}
+                  {workoutTab ? (
+                    <span className="fx-current-workout-label">{label}</span>
+                  ) : (
+                    label
+                  )}
+                </button>
+              )
+            })}
           </div>
         </nav>
       )}
