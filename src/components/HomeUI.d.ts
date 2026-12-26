@@ -26,7 +26,7 @@ export interface RecentWorkout {
 
 export function SportIcon(props: { category: string; size?: number }): ReactElement
 export function TabIcon(props: {
-  name: 'home' | 'history' | 'builder' | 'currentWorkout'
+  name: 'home' | 'history' | 'plan' | 'builder' | 'currentWorkout'
 }): ReactElement
 export function HomeContent(props: {
   workouts?: HomeWorkout[]

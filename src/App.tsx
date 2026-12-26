@@ -14,9 +14,10 @@ import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
 import { ExerciseImage } from './components/ExerciseImage'
 import { HomeContent, TabIcon } from './components/HomeUI'
+import { PlanCalendar } from './components/PlanCalendar'
 import { formatPace } from './lib/strava'
 
-type Tab = 'home' | 'history' | 'builder'
+type Tab = 'home' | 'history' | 'plan' | 'builder'
 type Route = Tab | 'settings' | 'workout'
 
 interface ActiveTemplate {
@@ -470,13 +471,16 @@ export default function App() {
         ? 'Home'
         : tab === 'history'
           ? 'History'
-          : 'Builder'
+          : tab === 'plan'
+            ? 'Plan'
+            : 'Builder'
   const footerTabs: { key: Tab | 'currentWorkout'; label: string }[] = [
     { key: 'home', label: 'Home' },
     ...(activeTemplate
       ? [{ key: 'currentWorkout' as const, label: activeTemplate.title }]
       : []),
     { key: 'history', label: 'History' },
+    { key: 'plan', label: 'Plan' },
     { key: 'builder', label: 'Builder' },
   ]
 
@@ -697,6 +701,11 @@ export default function App() {
               if (workout) void handleStartWorkoutFromHome(workout)
             }}
           />
+        ) : tab === 'plan' ? (
+          <PlanCalendar
+            userId={session.user.id}
+            workouts={workouts.map(({ id, title }) => ({ id, title }))}
+          />
         ) : (
           <section className="space-y-4">
             <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
@@ -795,7 +804,7 @@ export default function App() {
           aria-label="Primary"
           className="app-footer fx-tabs"
         >
-          <div className={`app-container grid ${activeTemplate ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          <div className={`app-container grid ${activeTemplate ? 'grid-cols-5' : 'grid-cols-4'}`}>
             {footerTabs.map(({ key, label }) => {
               const workoutTab = key === 'currentWorkout'
               const tabRoute: Route = workoutTab ? 'workout' : key

@@ -76,6 +76,7 @@ export function TabIcon({ name }) {
   const paths = {
     home: 'M4 11L12 4L20 11V20H14.5V14.5H9.5V20H4Z',
     history: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 7V12L15.5 14',
+    plan: 'M7 3V6M17 3V6M4 9H20M5 5H19A1 1 0 0 1 20 6V19A1 1 0 0 1 19 20H5A1 1 0 0 1 4 19V6A1 1 0 0 1 5 5Z',
     builder: 'M4 7H20M4 12H13M4 17H11M18 13V21M14 17H22',
     currentWorkout: 'M8 5V19L19 12Z',
   }

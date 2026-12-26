@@ -180,6 +180,7 @@
 }
 .fx-tabs > .app-container { flex: 1; width: 100%; max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fx-tabs > .app-container.grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fx-tabs > .app-container.grid-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .fx-tab {
   display: flex;
   flex-direction: column;
@@ -226,3 +227,96 @@
 .fx-tile:focus-visible,
 .fx-tab:focus-visible,
 .fx-avatar:focus-visible { outline: 3px solid #16132b; outline-offset: 2px; }
+
+.plan-calendar {
+  width: 100%;
+  max-width: 504px;
+  margin: 0 auto;
+  padding: 8px 20px 24px;
+  box-sizing: border-box;
+}
+
+.plan-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.plan-calendar-header h2 { margin: 0; font-size: 20px; font-weight: 700; }
+
+.plan-month-arrow {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f0f3;
+  color: #16132b;
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.plan-month-arrow:disabled { opacity: 0.35; cursor: default; }
+.plan-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.plan-weekday { padding-bottom: 4px; color: #5a566e; font-size: 12px; font-weight: 700; text-align: center; }
+.plan-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: 9px;
+  background: #34343a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.plan-day-tick { color: #f97316; font-size: 16px; line-height: 16px; }
+.plan-calendar-message,
+.plan-calendar-error { margin-top: 12px; font-size: 13px; }
+.plan-calendar-message { color: #5a566e; }
+.plan-calendar-error { color: #b91c1c; }
+
+.plan-week {
+  width: 100%;
+  max-width: 504px;
+  margin: 0 auto;
+  padding: 8px 20px 24px;
+  box-sizing: border-box;
+}
+
+.plan-week-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.plan-week-header h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.plan-week-header p { color: #5a566e; font-size: 13px; }
+.plan-week-navigation { display: flex; gap: 8px; }
+.plan-week-days { display: flex; flex-direction: column; gap: 8px; }
+.plan-week-day { padding: 10px 12px; border-radius: 12px; background: #f5f4f8; }
+.plan-week-day-header { display: flex; align-items: center; gap: 8px; }
+.plan-week-day-name { min-width: 36px; font-size: 14px; font-weight: 700; }
+.plan-week-day-date { color: #5a566e; font-size: 13px; }
+.plan-add-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: #f97316;
+  color: white;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.plan-entry { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 600; }
+.plan-entry button { border: 0; background: none; color: #5a566e; font: inherit; font-size: 18px; cursor: pointer; }
+.plan-no-workout { display: block; margin-top: 4px; color: #8a8794; font-size: 12px; }
+.plan-workout-select { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid #d7d5dd; border-radius: 8px; background: #fff; color: #16132b; font: inherit; font-size: 13px; }
+.plan-add-button:focus-visible,
+.plan-entry button:focus-visible,
+.plan-workout-select:focus-visible { outline: 3px solid #16132b; outline-offset: 2px; }
