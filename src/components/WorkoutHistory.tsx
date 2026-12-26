@@ -7,6 +7,7 @@ import { localDateKey } from '../lib/localDate'
 import type {
   Exercise,
   StravaActivity,
+  Workout,
   WorkoutCategory,
   WorkoutLog,
   WorkoutSession,
@@ -15,6 +16,7 @@ import type {
 interface WorkoutHistoryProps {
   userId: string
   exercises: Exercise[]
+  workouts: Pick<Workout, 'id' | 'title'>[]
   onRepeatWorkout: (workoutId: string | null) => void
   onDetailChange?: (isOpen: boolean) => void
 }
@@ -26,6 +28,7 @@ type HistoryItem =
       dateKey: string
       timestamp: string
       title: string
+      category: WorkoutCategory
       workoutId: string | null
       logs: WorkoutLog[]
     }
@@ -52,13 +55,14 @@ function getHistoryTone(item: HistoryItem) {
         : 'Strava'
       : item.kind === 'session'
         ? item.session.category
-        : 'Strength'
+        : item.category
   return getActivityTone(category)
 }
 
 export function WorkoutHistory({
   userId,
   exercises,
+  workouts,
   onRepeatWorkout,
   onDetailChange,
 }: WorkoutHistoryProps) {
@@ -76,6 +80,10 @@ export function WorkoutHistory({
     () => new Map(exercises.map((e) => [e.id, e.name])),
     [exercises]
   )
+  const workoutMap = useMemo(
+    () => new Map(workouts.map((workout) => [workout.id, workout.title])),
+    [workouts]
+  )
 
   useEffect(() => {
     onDetailChange?.(selected !== null)
@@ -90,7 +98,7 @@ export function WorkoutHistory({
         supabase
           .from('workout_logs')
           .select(
-            'id, user_id, workout_id, exercise_id, set_number, reps, weight_kg, duration_seconds, completed_at'
+            'id, user_id, workout_id, session_id, exercise_id, set_number, reps, weight_kg, duration_seconds, completed_at'
           )
           .eq('user_id', userId)
           .order('completed_at', { ascending: false })
@@ -130,24 +138,52 @@ export function WorkoutHistory({
     const grouped = new Map<string, WorkoutLog[]>()
     for (const row of logs) {
       const day = localDateKey(row.completed_at)
-      const key = `${day}::${row.workout_id ?? 'freestyle'}`
+      const key = row.session_id
+        ? `session:${row.session_id}`
+        : `${day}::${row.workout_id ?? 'freestyle'}`
       const bucket = grouped.get(key) ?? []
       bucket.push(row)
       grouped.set(key, bucket)
     }
 
+    const sessionsById = new Map(sessions.map((session) => [session.id, session]))
+    const matchedSessionIds = new Set<string>()
     const strengthItems: HistoryItem[] = Array.from(grouped.entries()).map(
       ([key, rows]) => {
-        const [day, workoutKey] = key.split('::')
+        const firstLog = rows[0]
+        const orderedLogs = [...rows].sort(
+          (a, b) =>
+            a.completed_at.localeCompare(b.completed_at) ||
+            a.order_index - b.order_index ||
+            a.set_number - b.set_number
+        )
+        const day = firstLog ? localDateKey(firstLog.completed_at) : key.split('::')[0]
+        const matchingSessions = sessions.filter(
+          (session) =>
+            session.workout_id === (firstLog?.workout_id ?? null) &&
+            localDateKey(session.completed_at) === day
+        )
+        const session =
+          (firstLog?.session_id
+            ? sessionsById.get(firstLog.session_id)
+            : undefined) ??
+          (matchingSessions.length === 1 ? matchingSessions[0] : undefined)
+        if (session) matchedSessionIds.add(session.id)
+
         const latest = rows[0]?.completed_at ?? `${day}T00:00:00Z`
         return {
           kind: 'strength',
           id: key,
           dateKey: day,
           timestamp: latest,
-          title: workoutKey === 'freestyle' ? 'Freestyle Session' : 'Workout Session',
-          workoutId: workoutKey === 'freestyle' ? null : workoutKey,
-          logs: rows,
+          title:
+            session?.workout_title ??
+            (firstLog?.workout_id
+              ? workoutMap.get(firstLog.workout_id) ?? 'Workout'
+              : 'Freestyle Session'),
+          category: session?.category ?? 'Strength',
+          workoutId: firstLog?.workout_id ?? null,
+          logs: orderedLogs,
         }
       }
     )
@@ -160,26 +196,33 @@ export function WorkoutHistory({
       activity: a,
     }))
 
-    const sessionItems: HistoryItem[] = sessions.map((session) => ({
-      kind: 'session',
-      id: session.id,
-      dateKey: localDateKey(session.completed_at),
-      timestamp: session.completed_at,
-      session,
-    }))
+    const sessionItems: HistoryItem[] = sessions
+      .filter((session) => !matchedSessionIds.has(session.id))
+      .map((session) => ({
+        kind: 'session' as const,
+        id: session.id,
+        dateKey: localDateKey(session.completed_at),
+        timestamp: session.completed_at,
+        session,
+      }))
 
     return [...strengthItems, ...sessionItems, ...stravaItems]
       .filter((item) => {
         if (filter === 'all') return true
-        if (filter === 'strength') return item.kind === 'strength'
+        if (filter === 'strength') {
+          return item.kind === 'strength' && item.category === 'Strength'
+        }
         if (filter === 'Core' || filter === 'Yoga') {
-          return item.kind === 'session' && item.session.category === filter
+          return (
+            (item.kind === 'session' && item.session.category === filter) ||
+            (item.kind === 'strength' && item.category === filter)
+          )
         }
         return item.kind === 'strava' && item.activity.type === filter
       })
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
       .slice(0, 10)
-  }, [logs, sessions, activities, filter])
+  }, [logs, sessions, activities, filter, workoutMap])
 
   async function handleDeleteLog(logId: string) {
     const { error } = await supabase
@@ -410,7 +453,7 @@ export function WorkoutHistory({
                         ? item.activity.type
                         : item.kind === 'session'
                           ? item.session.category
-                          : 'Strength'}
+                          : item.category}
                     </span>
                   </div>
                   <span className="text-slate-500 text-sm">›</span>
@@ -427,6 +470,18 @@ export function WorkoutHistory({
                       ? ' · Workout complete'
                       : ''}
                 </p>
+                {item.kind === 'strength' && (
+                  <p className="mt-1 text-xs text-slate-600">
+                    {Array.from(
+                      new Set(
+                        item.logs.map(
+                          (row) =>
+                            exerciseMap.get(row.exercise_id) ?? row.exercise_id
+                        )
+                      )
+                    ).join(', ')}
+                  </p>
+                )}
               </button>
             )
           })}

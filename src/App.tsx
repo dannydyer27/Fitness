@@ -79,6 +79,60 @@ export default function App() {
   const [newMuscleGroup, setNewMuscleGroup] = useState('')
 
   useEffect(() => {
+    if (!('wakeLock' in navigator)) return
+
+    let wakeLock: WakeLockSentinel | null = null
+    let requestPending = false
+    let disposed = false
+
+    async function requestWakeLock() {
+      if (
+        disposed ||
+        document.visibilityState !== 'visible' ||
+        wakeLock ||
+        requestPending
+      ) {
+        return
+      }
+
+      requestPending = true
+      try {
+        const sentinel = await navigator.wakeLock.request('screen')
+        if (disposed) {
+          await sentinel.release()
+          return
+        }
+
+        wakeLock = sentinel
+        sentinel.addEventListener('release', () => {
+          if (wakeLock === sentinel) wakeLock = null
+        })
+      } catch (wakeLockError) {
+        console.warn('Could not keep the screen awake.', wakeLockError)
+      } finally {
+        requestPending = false
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') void requestWakeLock()
+    }
+
+    void requestWakeLock()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      disposed = true
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      if (wakeLock) {
+        void wakeLock.release().catch((wakeLockError: unknown) => {
+          console.warn('Could not release the screen wake lock.', wakeLockError)
+        })
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
       setAuthReady(true)
@@ -694,6 +748,7 @@ export default function App() {
           <WorkoutHistory
             userId={session.user.id}
             exercises={exercises}
+            workouts={workouts}
             onDetailChange={setHistoryDetailOpen}
             onRepeatWorkout={(workoutId) => {
               setTab('home')
