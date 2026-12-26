@@ -8,6 +8,7 @@ export interface Exercise {
   category: ExerciseCategory
   muscle_group: string | null
   image_path: string | null
+  instructions?: string | null
   created_at: string
 }
 

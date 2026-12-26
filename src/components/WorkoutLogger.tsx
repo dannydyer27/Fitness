@@ -52,6 +52,7 @@ export function WorkoutLogger({
     ? 0
     : Math.max(1, activeTemplate.items[0]?.duration_seconds ?? 30)
   const [currentIndex, setCurrentIndex] = useState(0)
+  const [instructionsOpenFor, setInstructionsOpenFor] = useState<string | null>(null)
   const [setEntries, setSetEntries] = useState(() =>
     createSetEntries(activeTemplate.items[0])
   )
@@ -75,6 +76,9 @@ export function WorkoutLogger({
 
   const currentItem = activeTemplate.items[currentIndex]
   const totalSets = Math.max(1, currentItem?.target_sets ?? 1)
+  const exerciseInstructions =
+    currentItem?.exercise?.instructions?.trim() || currentItem?.notes?.trim()
+  const instructionsOpen = instructionsOpenFor === currentItem?.id
 
   useEffect(() => {
     const exerciseId = currentItem?.exercise_id
@@ -492,12 +496,36 @@ export function WorkoutLogger({
             }}
           />
         </div>
-        {currentItem.exercise && (
-          <ExerciseImage
-            exercise={currentItem.exercise}
-            className="mt-4 max-h-56 w-full rounded-xl object-cover"
-          />
-        )}
+        <div className="mt-4 flex items-start gap-3">
+          {currentItem.exercise && (
+            <ExerciseImage
+              exercise={currentItem.exercise}
+              className="max-h-56 min-w-0 flex-1 rounded-xl object-cover"
+            />
+          )}
+          <button
+            type="button"
+            aria-label={`Show instructions for ${exerciseName}`}
+            aria-expanded={instructionsOpen}
+            aria-controls={`exercise-instructions-${currentItem.id}`}
+            title="Exercise instructions"
+            onClick={() =>
+              setInstructionsOpenFor((openFor) =>
+                openFor === currentItem.id ? null : currentItem.id
+              )
+            }
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-orange-300 bg-white text-orange-900 hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700"
+          >
+            <span aria-hidden="true" className="text-lg font-bold">i</span>
+          </button>
+        </div>
+        <div
+          id={`exercise-instructions-${currentItem.id}`}
+          hidden={!instructionsOpen}
+          className="mt-3 whitespace-pre-wrap rounded-lg border border-orange-200 bg-white/80 px-3 py-2 text-sm text-slate-700"
+        >
+          {exerciseInstructions || 'No instructions have been added for this exercise.'}
+        </div>
         <h2 className="mt-5 text-xl font-semibold text-slate-900">{exerciseName}</h2>
         {isStrength && (
           <p className="mt-1 text-sm text-slate-600">
@@ -535,11 +563,6 @@ export function WorkoutLogger({
               ? `Right side — ${exerciseName}`
               : nextItem?.exercise?.name ?? (nextItem ? 'Next exercise' : 'Workout complete')}
         </p>
-        {currentItem.notes && (
-          <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-sm text-slate-700">
-            {currentItem.notes}
-          </p>
-        )}
       </div>
 
       <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">

@@ -179,6 +179,7 @@
   border-top: 1px solid #e6e4ee;
 }
 .fx-tabs > .app-container { flex: 1; width: 100%; max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fx-tabs > .app-container.grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fx-tab {
   display: flex;
   flex-direction: column;
@@ -200,6 +201,24 @@
 .fx-tab[aria-current='page'] { color: #b83f06; font-weight: 700; }
 .fx-tab-icon path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .fx-tab[aria-current='page'] .fx-tab-icon-home path { fill: currentColor; }
+.fx-current-workout-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f97316;
+}
+.fx-current-workout-icon .fx-tab-icon { width: 20px; height: 20px; }
+.fx-current-workout-icon .fx-tab-icon path { fill: #fff; stroke: #fff; stroke-width: 1.5; }
+.fx-current-workout-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .fx-tile:focus-visible,
 .fx-tab:focus-visible,

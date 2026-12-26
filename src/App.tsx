@@ -398,7 +398,10 @@ export default function App() {
   }
 
   const hideBottomNav =
-    !session || route === 'settings' || route === 'workout' || (tab === 'history' && historyDetailOpen)
+    !session ||
+    route === 'settings' ||
+    (route === 'workout' && !activeTemplate) ||
+    (tab === 'history' && historyDetailOpen)
 
   const headerTitle =
     route === 'settings'
@@ -461,6 +464,20 @@ export default function App() {
         {error && (
           <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">
             {error}
+          </div>
+        )}
+
+        {session && activeTemplate && (
+          <div className={route === 'workout' ? 'w-full' : 'hidden'}>
+            <WorkoutLogger
+              key={activeTemplate.id}
+              userId={session.user.id}
+              activeTemplate={activeTemplate}
+              onExit={() => {
+                setActiveTemplate(null)
+                setRoute('home')
+              }}
+            />
           </div>
         )}
 
@@ -551,14 +568,7 @@ export default function App() {
             </div>
           </section>
         ) : route === 'workout' ? (
-          activeTemplate ? (
-            <WorkoutLogger
-              key={activeTemplate.id}
-              userId={session.user.id}
-              activeTemplate={activeTemplate}
-              onExit={() => setRoute('home')}
-            />
-          ) : (
+          activeTemplate ? null : (
             <p className="text-sm text-slate-600">Choose a workout from Home to get started.</p>
           )
         ) : tab === 'home' ? (
@@ -712,7 +722,7 @@ export default function App() {
           aria-label="Primary"
           className="app-footer fx-tabs"
         >
-          <div className="app-container grid grid-cols-3">
+          <div className={`app-container grid ${activeTemplate ? 'grid-cols-4' : 'grid-cols-3'}`}>
             {(
               [
                 ['home', 'Home'],
@@ -723,7 +733,7 @@ export default function App() {
               <button
                 key={key}
                 type="button"
-                aria-current={tab === key ? 'page' : undefined}
+                aria-current={route === key ? 'page' : undefined}
                 onClick={() => {
                   setTab(key)
                   setRoute(key)
@@ -734,6 +744,19 @@ export default function App() {
                 {label}
               </button>
             ))}
+            {activeTemplate && (
+              <button
+                type="button"
+                aria-current={route === 'workout' ? 'page' : undefined}
+                onClick={() => setRoute('workout')}
+                className="fx-tab fx-current-workout-tab"
+              >
+                <span className="fx-current-workout-icon">
+                  <TabIcon name="currentWorkout" />
+                </span>
+                <span className="fx-current-workout-label">{activeTemplate.title}</span>
+              </button>
+            )}
           </div>
         </nav>
       )}
