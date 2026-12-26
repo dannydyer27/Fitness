@@ -189,6 +189,12 @@ export function WorkoutLogger({
     }
   }, [])
 
+  const playCompletionBeeps = useCallback(() => {
+    for (const delay of [0, 300, 600]) {
+      window.setTimeout(() => playBeep(880), delay)
+    }
+  }, [playBeep])
+
   const announceNextExercise = useCallback(() => {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       setAudioMessage('Voice announcements are not supported by this browser.')
@@ -359,6 +365,7 @@ export function WorkoutLogger({
           setRemainingSeconds(duration)
           playBeep(880)
         } else {
+          playCompletionBeeps()
           advanceTimedExercise()
         }
       }
@@ -368,6 +375,7 @@ export function WorkoutLogger({
     advanceTimedExercise,
     announceNextExercise,
     currentItem?.duration_seconds,
+    playCompletionBeeps,
     playBeep,
     timerPhase,
     timerRunning,
