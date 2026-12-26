@@ -15,6 +15,7 @@ import { StravaPanel } from './components/StravaPanel'
 import { ExerciseImage } from './components/ExerciseImage'
 import { getActivityTone } from './lib/activityColors'
 import { formatDate } from './lib/formatDate'
+import { formatPace } from './lib/strava'
 
 type Tab = 'home' | 'history' | 'builder'
 type Route = Tab | 'settings' | 'workout'
@@ -32,6 +33,8 @@ interface RecentWorkout {
   category: string
   toneCategory: WorkoutCategory | 'Strava' | 'Swim'
   completedAt: string
+  distanceM?: number | null
+  pace?: string | null
 }
 
 function getInitials(email?: string | null) {
@@ -161,7 +164,7 @@ export default function App() {
           .limit(200),
         supabase
           .from('strava_activities')
-          .select('strava_id, name, type, start_date')
+          .select('strava_id, name, type, distance_m, average_pace, start_date')
           .eq('user_id', userId)
           .order('start_date', { ascending: false })
           .limit(50),
@@ -195,6 +198,11 @@ export default function App() {
             category: activity.type,
             toneCategory: activity.type === 'Swim' ? 'Swim' : 'Strava',
             completedAt: activity.start_date,
+            distanceM: activity.distance_m,
+            pace: formatPace({
+              type: activity.type,
+              average_pace: activity.average_pace,
+            }),
           })
         }
       }
@@ -538,15 +546,26 @@ export default function App() {
                         key={workout.id}
                         className="flex min-w-0 items-center justify-between gap-2 py-2"
                       >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-sm font-medium text-slate-900">
-                            {workout.title}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone.badge}`}
-                          >
-                            {workout.category}
-                          </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-sm font-medium text-slate-900">
+                              {workout.title}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone.badge}`}
+                            >
+                              {workout.category}
+                            </span>
+                          </div>
+                          {(workout.distanceM != null || workout.pace) && (
+                            <p className="mt-0.5 text-xs text-slate-600">
+                              {workout.distanceM != null
+                                ? `${(workout.distanceM / 1000).toFixed(2)} km`
+                                : ''}
+                              {workout.distanceM != null && workout.pace ? ' · ' : ''}
+                              {workout.pace ? `Pace ${workout.pace}` : ''}
+                            </p>
+                          )}
                         </div>
                         <span className="shrink-0 text-xs text-slate-600">
                           {formatDate(workout.completedAt)}
