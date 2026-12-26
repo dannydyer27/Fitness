@@ -4,9 +4,10 @@ import { supabase } from '../lib/supabase'
 interface ExerciseImageProps {
   exercise: Pick<Exercise, 'image_path' | 'name'>
   className: string
+  onError?: () => void
 }
 
-export function ExerciseImage({ exercise, className }: ExerciseImageProps) {
+export function ExerciseImage({ exercise, className, onError }: ExerciseImageProps) {
   const url = exercise.image_path
     ? supabase.storage.from('exercise-images').getPublicUrl(exercise.image_path).data.publicUrl
     : null
@@ -19,6 +20,7 @@ export function ExerciseImage({ exercise, className }: ExerciseImageProps) {
       alt={exercise.name}
       loading="lazy"
       className={className}
+      onError={onError}
     />
   )
 }

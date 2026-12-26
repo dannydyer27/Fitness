@@ -38,7 +38,9 @@ export interface WorkoutLog {
   id: string
   user_id: string
   workout_id: string | null
+  session_id: string | null
   exercise_id: string
+  order_index: number
   set_number: number
   reps: number | null
   weight_kg: number | null

@@ -22,7 +22,7 @@ type Route = Tab | 'settings' | 'workout'
 interface ActiveTemplate {
   id: string
   title: string
-  category?: WorkoutCategory
+  category: WorkoutCategory
   items: (WorkoutExercise & { exercise?: Exercise })[]
 }
 
@@ -34,6 +34,10 @@ interface RecentWorkout {
   completedAt: string
   distanceM?: number | null
   pace?: string | null
+}
+
+function activeWorkoutStorageKey(userId: string) {
+  return `fitness:active-workout:${userId}`
 }
 
 function getInitials(email?: string | null) {
@@ -115,6 +119,7 @@ export default function App() {
       return
     }
 
+    const userId = session.user.id
     let active = true
 
     async function loadWorkouts() {
@@ -159,6 +164,33 @@ export default function App() {
       setWorkouts(loadedWorkouts)
       setWorkoutItems(loadedItems)
       setWorkoutsLoading(false)
+
+      let savedWorkoutId: string | null = null
+      try {
+        savedWorkoutId = localStorage.getItem(activeWorkoutStorageKey(userId))
+      } catch (storageError) {
+        const message = storageError instanceof Error ? ` ${storageError.message}` : ''
+        setError(`Could not restore the active workout.${message}`)
+      }
+      if (savedWorkoutId) {
+        const savedWorkout = loadedWorkouts.find((workout) => workout.id === savedWorkoutId)
+        if (savedWorkout) {
+          setActiveTemplate({
+            id: savedWorkout.id,
+            title: savedWorkout.title,
+            category: savedWorkout.category,
+            items: loadedItems.filter((item) => item.workout_id === savedWorkout.id),
+          })
+          setRoute('workout')
+        } else {
+          try {
+            localStorage.removeItem(activeWorkoutStorageKey(userId))
+          } catch (storageError) {
+            const message = storageError instanceof Error ? ` ${storageError.message}` : ''
+            setError(`Could not clear the missing active workout.${message}`)
+          }
+        }
+      }
     }
 
     loadWorkouts()
@@ -348,6 +380,11 @@ export default function App() {
   }
 
   async function handleStartWorkoutFromHome(workout: Workout) {
+    const currentUserId = session?.user.id
+    if (!currentUserId) {
+      setError('Sign in before starting a workout.')
+      return
+    }
     setError(null)
 
     const { data, error: itemsError } = await supabase
@@ -361,6 +398,14 @@ export default function App() {
       return
     }
 
+    try {
+      localStorage.setItem(activeWorkoutStorageKey(currentUserId), workout.id)
+    } catch (storageError) {
+      const message = storageError instanceof Error ? ` ${storageError.message}` : ''
+      setError(`Could not save the active workout for refresh.${message}`)
+      return
+    }
+
     setActiveTemplate({
       id: workout.id,
       title: workout.title,
@@ -368,6 +413,19 @@ export default function App() {
       items: (data as ActiveTemplate['items']) ?? [],
     })
     setRoute('workout')
+  }
+
+  function handleCloseWorkout() {
+    if (!session?.user.id) return
+    try {
+      localStorage.removeItem(activeWorkoutStorageKey(session.user.id))
+    } catch (storageError) {
+      const message = storageError instanceof Error ? ` ${storageError.message}` : ''
+      setError(`Could not clear the active workout.${message}`)
+      return
+    }
+    setActiveTemplate(null)
+    setRoute('home')
   }
 
   async function handleAddExercise(e: FormEvent) {
@@ -479,13 +537,12 @@ export default function App() {
         {session && activeTemplate && (
           <div className={route === 'workout' ? 'w-full' : 'hidden'}>
             <WorkoutLogger
-              key={activeTemplate.id}
+              key={`${session.user.id}:${activeTemplate.id}`}
               userId={session.user.id}
               activeTemplate={activeTemplate}
-              onExit={() => {
-                setActiveTemplate(null)
-                setRoute('home')
-              }}
+              onCollapse={() => setRoute('home')}
+              onExit={handleCloseWorkout}
+              onFinish={handleCloseWorkout}
             />
           </div>
         )}
