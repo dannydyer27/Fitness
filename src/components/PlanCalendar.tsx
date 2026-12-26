@@ -372,9 +372,6 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
                       <option value="swim">Swim</option>
                     </select>
                   )}
-                  {dayPlans.length === 0 && addingDate !== dateKey && (
-                    <span className="plan-no-workout">No workout planned</span>
-                  )}
                 </div>
               )
             })}
