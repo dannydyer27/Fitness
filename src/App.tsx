@@ -457,8 +457,8 @@ export default function App() {
 
   const hideBottomNav =
     !session ||
+    route === 'workout' ||
     route === 'settings' ||
-    (route === 'workout' && !activeTemplate) ||
     (tab === 'history' && historyDetailOpen)
 
   const headerTitle =
@@ -481,54 +481,60 @@ export default function App() {
   ]
 
   return (
-    <div className="app-shell bg-white text-slate-900">
-      <header className="app-header fx-header">
-        <div className="app-container">
-          <div className="flex items-center gap-2">
-            {(route === 'settings' || route === 'workout') && (
+    <div className={`app-shell bg-white text-slate-900 ${route === 'workout' ? 'workout-shell' : ''}`}>
+      {route !== 'workout' && (
+        <header className="app-header fx-header">
+          <div className="app-container">
+            <div className="flex items-center gap-2">
+              {route === 'settings' && (
+                <button
+                  type="button"
+                  onClick={() => setRoute(tab)}
+                  aria-label="Back"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-xl text-slate-700 hover:bg-orange-100 hover:text-slate-950"
+                >
+                  ←
+                </button>
+              )}
+              <div>
+                <h1>{headerTitle}</h1>
+                {!session && (
+                  <p className="text-sm text-slate-600">MD Fitness · Sign in to continue</p>
+                )}
+              </div>
+            </div>
+
+            {session && (
               <button
                 type="button"
-                onClick={() => setRoute(route === 'settings' ? tab : 'home')}
-                aria-label={route === 'settings' ? 'Back' : 'Back to home'}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-xl text-slate-700 hover:bg-orange-100 hover:text-slate-950"
+                onClick={() => setRoute('settings')}
+                aria-label="Open settings"
+                title="Settings & Strava"
+                className="fx-avatar"
               >
-                ←
+                {getInitials(session.user.email)}
               </button>
             )}
-            <div>
-              <h1>{headerTitle}</h1>
-              {!session && (
-                <p className="text-sm text-slate-600">MD Fitness · Sign in to continue</p>
-              )}
-            </div>
           </div>
-
-          {session && route !== 'workout' && (
-            <button
-              type="button"
-              onClick={() => setRoute('settings')}
-              aria-label="Open settings"
-              title="Settings & Strava"
-              className="fx-avatar"
-            >
-              {getInitials(session.user.email)}
-            </button>
-          )}
-        </div>
-      </header>
+        </header>
+      )}
 
       <main
-        className={`app-container app-main app-main-content space-y-4 ${
-          tab === 'home' && route === 'home' ? 'home-main' : ''
-        }`}
+        className={
+          route === 'workout'
+            ? 'app-main workout-main wk'
+            : `app-container app-main app-main-content space-y-4 ${
+                tab === 'home' && route === 'home' ? 'home-main' : ''
+              }`
+        }
       >
-        {authMessage && (
+        {authMessage && route !== 'workout' && (
           <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-950">
             {authMessage}
           </div>
         )}
 
-        {error && (
+        {error && (route !== 'workout' || !activeTemplate) && (
           <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">
             {error}
           </div>
@@ -543,6 +549,7 @@ export default function App() {
               onCollapse={() => setRoute('home')}
               onExit={handleCloseWorkout}
               onFinish={handleCloseWorkout}
+              externalError={error}
             />
           </div>
         )}

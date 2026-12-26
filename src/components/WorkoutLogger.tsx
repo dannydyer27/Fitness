@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Exercise, WorkoutCategory, WorkoutExercise } from '../types/database'
 import { ExerciseImage } from './ExerciseImage'
+import './workout-compact.css'
 
 interface ActiveTemplate {
   id: string
@@ -16,6 +17,7 @@ interface WorkoutLoggerProps {
   onCollapse: () => void
   onExit: () => void
   onFinish: () => void
+  externalError?: string | null
 }
 
 interface WorkoutSet {
@@ -292,14 +294,20 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-function ExercisePlaceholder({ name }: { name: string }) {
+function ExercisePlaceholder({
+  name,
+  enlarged = false,
+}: {
+  name: string
+  enlarged?: boolean
+}) {
   return (
     <div
       role="img"
       aria-label={`${name} image unavailable`}
-      className="flex h-28 w-28 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-center text-xs text-slate-500"
+      className={`wk-placeholder${enlarged ? ' wk-image-large' : ''}`}
     >
-      Image unavailable
+      <span className="sr-only">Image unavailable</span>
     </div>
   )
 }
@@ -310,6 +318,7 @@ export function WorkoutLogger({
   onCollapse,
   onExit,
   onFinish,
+  externalError,
 }: WorkoutLoggerProps) {
   const storageKey = `fitness:workout:${userId}:${activeTemplate.id}`
   const [initialState] = useState(() => loadProgress(storageKey, activeTemplate))
@@ -325,7 +334,8 @@ export function WorkoutLogger({
   const [expandedImageFor, setExpandedImageFor] = useState<string | null>(null)
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({})
   const exerciseRefs = useRef<Record<string, HTMLElement | null>>({})
-  const priorExerciseRef = useRef(progress.currentExerciseId)
+  const stepRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const priorExerciseRef = useRef<string | null>(null)
   const isStrength = activeTemplate.category === 'Strength'
   const isLocked = progress.saveAttempted || isSaving || saveError !== null
   const completedSets = activeTemplate.items.reduce(
@@ -355,6 +365,9 @@ export function WorkoutLogger({
   }, 0)
   const elapsedSeconds = Math.max(0, Math.floor((now - progress.startedAt) / 1000))
   const imageItem = activeTemplate.items.find((item) => item.id === expandedImageFor)
+  const visibleError = [externalError, saveError, storageError, historyError]
+    .filter(Boolean)
+    .join(' ')
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
@@ -362,13 +375,25 @@ export function WorkoutLogger({
   }, [])
 
   useEffect(() => {
-    if (priorExerciseRef.current === progress.currentExerciseId) return
+    const previousExerciseId = priorExerciseRef.current
     priorExerciseRef.current = progress.currentExerciseId
+    if (
+      previousExerciseId === progress.currentExerciseId ||
+      (previousExerciseId === null &&
+        activeTemplate.items[0]?.id === progress.currentExerciseId)
+    ) {
+      return
+    }
     exerciseRefs.current[progress.currentExerciseId]?.scrollIntoView({
       behavior: 'smooth',
       block: 'start',
     })
-  }, [progress.currentExerciseId])
+    stepRefs.current[progress.currentExerciseId]?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    })
+  }, [activeTemplate.items, progress.currentExerciseId])
 
   useEffect(() => {
     try {
@@ -773,20 +798,12 @@ export function WorkoutLogger({
     step: number
   ) {
     return (
-      <div className="min-w-0">
-        <label
-          htmlFor={`${item.id}-${set.id}-${field}`}
-          className="mb-1 block text-xs font-medium text-slate-600"
-        >
-          {label}
-        </label>
-        <div className="flex min-w-0 items-center gap-1">
+      <div className="wk-stepper">
           <button
             type="button"
             aria-label={`Decrease ${label.toLowerCase()}`}
             disabled={isLocked}
             onClick={() => adjustNumber(item.id, set, field, -step)}
-            className="h-11 w-11 shrink-0 rounded-lg border border-orange-200 bg-white text-lg text-slate-800 disabled:opacity-50"
           >
             −
           </button>
@@ -800,18 +817,15 @@ export function WorkoutLogger({
             disabled={isLocked}
             onChange={(event) => updateNumber(item.id, set.id, field, event.target.value)}
             aria-label={`Set value ${label.toLowerCase()}`}
-            className="h-11 min-w-0 w-full rounded-lg border border-orange-200 bg-white px-1 text-center text-base text-slate-900 disabled:bg-slate-100"
           />
           <button
             type="button"
             aria-label={`Increase ${label.toLowerCase()}`}
             disabled={isLocked}
             onClick={() => adjustNumber(item.id, set, field, step)}
-            className="h-11 w-11 shrink-0 rounded-lg border border-orange-200 bg-white text-lg text-slate-800 disabled:opacity-50"
           >
             +
           </button>
-        </div>
       </div>
     )
   }
@@ -856,17 +870,18 @@ export function WorkoutLogger({
   function renderExerciseImage(item: ActiveTemplate['items'][number], enlarged = false) {
     const failed = failedImages[item.id] === true
     if (!item.exercise?.image_path || failed) {
-      return <ExercisePlaceholder name={item.exercise?.name ?? 'Exercise'} />
+      return (
+        <ExercisePlaceholder
+          name={item.exercise?.name ?? 'Exercise'}
+          enlarged={enlarged}
+        />
+      )
     }
 
     return (
       <ExerciseImage
         exercise={item.exercise}
-        className={
-          enlarged
-            ? 'max-h-[70vh] max-w-full rounded-xl object-contain'
-            : 'h-28 w-28 shrink-0 rounded-xl object-cover'
-        }
+        className={enlarged ? 'wk-image-large' : 'wk-thumb-image'}
         onError={() =>
           setFailedImages((current) => ({ ...current, [item.id]: true }))
         }
@@ -876,52 +891,50 @@ export function WorkoutLogger({
 
   if (!activeTemplate.items.length) {
     return (
-      <section className="space-y-4 rounded-2xl border border-orange-200 bg-orange-50 p-5">
+      <section className="wk-card">
         <p className="text-sm text-slate-700">This workout has no exercises yet.</p>
         <button
           type="button"
           onClick={onCollapse}
-          className="min-h-11 w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600"
+          className="wk-current"
         >
-          Back to home
+          Minimise workout
         </button>
       </section>
     )
   }
 
   return (
-    <section className="space-y-4">
-      <header className="sticky top-0 z-20 space-y-3 rounded-2xl border border-orange-200 bg-orange-50 p-3 shadow-sm">
-        <div className="flex items-center gap-2">
+    <>
+      <header className="wk-head">
+        <div className="wk-bar">
           <button
             type="button"
-            aria-label="Collapse workout"
-            title="Collapse workout"
+            className="wk-icon"
+            aria-label="Minimise workout"
             onClick={onCollapse}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-orange-200 bg-white text-xl text-slate-800"
           >
-            ‹
+            ⌄
           </button>
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-semibold text-slate-900">
+          <div className="wk-titles">
+            <h1 className="wk-title">
               {activeTemplate.title}
-            </h2>
-            <p className="text-xs text-slate-600">
+            </h1>
+            <div className="wk-sub">
               {formatElapsed(elapsedSeconds)} · {completedSets}/{totalSets} sets
-            </p>
+            </div>
           </div>
-          <details className="relative">
+          <details className="wk-menu">
             <summary
+              className="wk-icon"
               aria-label="Workout menu"
-              className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-orange-200 bg-white text-xl text-slate-800"
             >
-              ...
+              ⋯
             </summary>
-            <div className="absolute right-0 top-12 z-30 w-44 rounded-xl border border-orange-200 bg-white p-1 shadow-lg">
+            <div className="wk-menu-list">
               <button
                 type="button"
                 onClick={() => discardWorkout()}
-                className="min-h-11 w-full rounded-lg px-3 text-left text-sm text-red-700 hover:bg-orange-50"
               >
                 Discard workout
               </button>
@@ -931,33 +944,30 @@ export function WorkoutLogger({
             type="button"
             onClick={finishWorkout}
             disabled={isSaving}
-            className="min-h-11 shrink-0 rounded-xl bg-orange-500 px-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
+            className="wk-finish"
           >
             {isSaving ? 'Saving' : progress.saveAttempted ? 'Retry' : 'Finish'}
           </button>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between text-xs text-slate-600">
-            <span>{completedSets} / {totalSets} sets</span>
-            <span>{totalVolume.toFixed(1)} kg total volume</span>
-          </div>
+        <div className="wk-progress">
           <div
             role="progressbar"
             aria-label="Workout set progress"
             aria-valuemin={0}
             aria-valuemax={totalSets}
             aria-valuenow={completedSets}
-            className="mt-1.5 h-2 overflow-hidden rounded-full bg-orange-100"
+            className="wk-track"
           >
             <div
-              className="h-full rounded-full bg-orange-500 transition-all"
+              className="wk-fill"
               style={{ width: `${totalSets ? (completedSets / totalSets) * 100 : 0}%` }}
             />
           </div>
+          <span className="wk-volume">{Number(totalVolume.toFixed(1))} kg</span>
         </div>
 
-        <nav aria-label="Workout exercises" className="flex flex-wrap gap-2">
+        <nav className="wk-steps" aria-label="Exercises">
           {activeTemplate.items.map((item, index) => {
             const itemState = progress.exercises[item.id]
             const isCurrent = item.id === progress.currentExerciseId
@@ -967,31 +977,27 @@ export function WorkoutLogger({
             return (
               <button
                 key={item.id}
+                ref={(element) => {
+                  stepRefs.current[item.id] = element
+                }}
                 type="button"
                 aria-label={`Go to exercise ${index + 1}${isComplete ? ', completed' : ''}${isCurrent ? ', current' : ''}`}
                 aria-current={isCurrent ? 'step' : undefined}
                 onClick={() => chooseExercise(item.id)}
-                className={`flex h-11 w-11 items-center justify-center rounded-full border text-sm font-semibold ${
-                  isComplete
-                    ? 'border-orange-500 bg-orange-500 text-white'
-                    : isCurrent
-                      ? 'border-orange-500 bg-white text-orange-900 ring-2 ring-orange-200'
-                      : 'border-orange-200 bg-white text-slate-700'
-                }`}
+                className={`wk-step${isComplete ? ' is-done' : ''}`}
               >
                 {index + 1}
               </button>
             )
           })}
         </nav>
-        {(saveError || storageError || historyError) && (
-          <div role="alert" className="space-y-1 text-sm text-red-700">
-            {saveError && <p>{saveError}</p>}
-            {storageError && <p>{storageError}</p>}
-            {historyError && <p>{historyError}</p>}
-          </div>
-        )}
       </header>
+
+      {visibleError && (
+        <p className="wk-hint wk-error" role="alert">
+          {visibleError}
+        </p>
+      )}
 
       {activeTemplate.items.map((item, index) => {
         const itemState = progress.exercises[item.id]
@@ -1002,8 +1008,6 @@ export function WorkoutLogger({
         const targetText = itemTimed
           ? item.duration_seconds ?? parseTargetNumber(item.target_reps) ?? 0
           : item.target_reps ?? '—'
-        const allComplete =
-          itemState.sets.length > 0 && itemState.sets.every((set) => set.completed)
 
         return (
           <article
@@ -1011,25 +1015,16 @@ export function WorkoutLogger({
             ref={(element) => {
               exerciseRefs.current[item.id] = element
             }}
-            className={`scroll-mt-48 space-y-3 rounded-2xl border p-4 ${
-              isCurrent
-                ? 'border-orange-400 bg-orange-50'
-                : 'border-orange-200 bg-white'
-            }`}
+            className={`wk-card${isCurrent ? ' is-current' : ''}`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-slate-600">
+            <div className="wk-row">
+              <span className="wk-count">
                 Exercise {index + 1} / {activeTemplate.items.length}
-              </p>
-              <div className="flex items-center gap-2">
+              </span>
+              <div className="wk-row">
                 {isCurrent && (
-                  <span className="rounded-full bg-orange-200 px-3 py-1 text-xs font-semibold text-orange-950">
+                  <span className="wk-badge">
                     Current
-                  </span>
-                )}
-                {allComplete && (
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-900">
-                    Completed
                   </span>
                 )}
                 {!isCurrent && (
@@ -1037,113 +1032,76 @@ export function WorkoutLogger({
                     type="button"
                     disabled={isLocked}
                     onClick={() => chooseExercise(item.id)}
-                    className="min-h-11 rounded-full border border-orange-300 bg-white px-3 text-xs font-semibold text-orange-900 disabled:opacity-50"
+                    className="wk-current"
                   >
                     Set current
                   </button>
                 )}
-                <details className="relative">
-                  <summary
-                    aria-label={`Exercise ${index + 1} menu`}
-                    className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-orange-200 bg-white text-xl text-slate-800"
-                  >
-                    ...
-                  </summary>
-                  <div className="absolute right-0 top-12 z-10 w-44 rounded-xl border border-orange-200 bg-white p-1 shadow-lg">
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => skipExercise(item.id)}
-                      className="min-h-11 w-full rounded-lg px-3 text-left text-sm text-slate-800 hover:bg-orange-50 disabled:opacity-50"
-                    >
-                      Skip exercise
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => resetExercise(item)}
-                      className="min-h-11 w-full rounded-lg px-3 text-left text-sm text-slate-800 hover:bg-orange-50 disabled:opacity-50"
-                    >
-                      Reset sets
-                    </button>
-                  </div>
-                </details>
               </div>
             </div>
 
-            <div className="flex items-start gap-3">
+            <div className="wk-row wk-main">
               <button
                 type="button"
                 aria-label={`Enlarge ${itemName} thumbnail`}
                 onClick={() => setExpandedImageFor(item.id)}
-                className="min-h-11 min-w-11 rounded-xl text-left"
+                className="wk-thumb"
               >
                 {renderExerciseImage(item)}
               </button>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-semibold leading-tight text-slate-900">
-                  {itemName}
-                </h3>
-                {item.exercise?.muscle_group && (
-                  <p className="mt-1 text-sm text-slate-600">
-                    {item.exercise.muscle_group}
-                  </p>
-                )}
-                <p className="mt-2 text-sm text-slate-700">
-                  Plan: {plannedSetCount(item)} x {targetText}
-                  {itemTimed ? ' sec' : ''}{item.both_sides ? ' each side' : ''}
-                </p>
-              </div>
+              <h2 className="wk-name">{itemName}</h2>
+              <details className="wk-menu">
+                <summary
+                  className="wk-icon"
+                  aria-label={`Exercise ${index + 1} options`}
+                >
+                  ⋯
+                </summary>
+                <div className="wk-menu-list">
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => skipExercise(item.id)}
+                  >
+                    Skip exercise
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => resetExercise(item)}
+                  >
+                    Reset sets
+                  </button>
+                </div>
+              </details>
             </div>
 
-            <p className="rounded-lg bg-white/80 px-3 py-2 text-sm text-slate-700">
-              {historyHint(item)}
+            <p className="wk-meta">
+              <span>
+                Plan: {plannedSetCount(item)} × {targetText}{itemTimed ? ' sec' : ''}
+                {item.both_sides ? ' · Each side' : ''}
+              </span>
+              {item.exercise?.muscle_group && <span>{item.exercise.muscle_group}</span>}
             </p>
 
-            <div className="space-y-2">
+            <p className="wk-hint">{historyHint(item)}</p>
+
+            <div className={`wk-sets${isStrength ? '' : ' no-weight'}`}>
+              <div className="wk-set wk-labels">
+                <span />
+                {isStrength && <span>Weight (kg)</span>}
+                <span>{itemTimed ? 'Seconds' : 'Reps'}</span>
+                <span />
+              </div>
               {itemState.sets.map((set, setIndex) => {
                 const remainingSeconds =
                   set.timerEndsAt == null
                     ? parseNonNegativeNumber(set.seconds) ?? 0
                     : Math.max(0, Math.ceil((set.timerEndsAt - now) / 1000))
                 return (
-                  <div
-                    key={set.id}
-                    className="space-y-2 rounded-xl border border-orange-100 bg-white p-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-slate-700">
-                        Set {setIndex + 1}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {setIndex >= plannedSetCount(item) && (
-                          <button
-                            type="button"
-                            aria-label={`Remove added set ${setIndex + 1}`}
-                            disabled={isLocked}
-                            onClick={() => removeSet(item.id, set.id)}
-                            className="min-h-11 rounded-lg px-2 text-xs text-red-700 disabled:opacity-50"
-                          >
-                            Remove
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          aria-label={`${set.completed ? 'Undo' : 'Complete'} set ${setIndex + 1}`}
-                          aria-pressed={set.completed}
-                          disabled={isLocked}
-                          onClick={() => completeSet(item.id, set.id)}
-                          className={`flex h-11 w-11 items-center justify-center rounded-full border text-lg font-bold disabled:opacity-50 ${
-                            set.completed
-                              ? 'border-orange-500 bg-orange-500 text-white'
-                              : 'border-orange-300 bg-white text-orange-900'
-                          }`}
-                        >
-                          {set.completed ? '✓' : ''}
-                        </button>
-                      </div>
-                    </div>
-                    <div className={`grid gap-3 ${isStrength ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  <div key={set.id} className="wk-set-block">
+                    <div className="wk-set">
+                      <span className="wk-num">{setIndex + 1}</span>
                       {isStrength &&
                         renderNumberControl(item, set, 'weightKg', 'Weight (kg)', 2.5)}
                       {renderNumberControl(
@@ -1153,17 +1111,38 @@ export function WorkoutLogger({
                         itemTimed ? 'Seconds' : 'Reps',
                         1
                       )}
+                      <button
+                        type="button"
+                        className="wk-check"
+                        aria-pressed={set.completed}
+                        aria-label={`${set.completed ? 'Undo' : 'Complete'} set ${setIndex + 1}`}
+                        disabled={isLocked}
+                        onClick={() => completeSet(item.id, set.id)}
+                      >
+                        ✓
+                      </button>
                     </div>
                     {itemTimed && (
                       <button
                         type="button"
+                        className="wk-timer"
                         disabled={isLocked || set.completed}
                         onClick={() => startStopTimer(item, set)}
-                        className="min-h-11 w-full rounded-lg border border-orange-300 bg-orange-50 px-2 text-sm font-semibold text-orange-900 disabled:opacity-50"
                       >
                         {set.timerEndsAt == null
                           ? 'Start timer'
                           : `Stop · ${formatTime(remainingSeconds)}`}
+                      </button>
+                    )}
+                    {setIndex >= plannedSetCount(item) && (
+                      <button
+                        type="button"
+                        className="wk-remove-set"
+                        aria-label={`Remove added set ${setIndex + 1}`}
+                        disabled={isLocked}
+                        onClick={() => removeSet(item.id, set.id)}
+                      >
+                        Remove added set
                       </button>
                     )}
                   </div>
@@ -1171,16 +1150,16 @@ export function WorkoutLogger({
               })}
               <button
                 type="button"
+                className="wk-add"
                 disabled={isLocked}
                 onClick={() => addSet(item)}
-                className="min-h-11 w-full rounded-xl border border-orange-300 bg-white px-4 text-sm font-semibold text-orange-900 disabled:opacity-50"
               >
                 + Add set
               </button>
             </div>
 
             {itemState.skipped && (
-              <p className="text-sm font-medium text-slate-600">Exercise skipped</p>
+              <p className="wk-meta">Exercise skipped</p>
             )}
           </article>
         )
@@ -1190,20 +1169,20 @@ export function WorkoutLogger({
         <div
           role="presentation"
           onClick={() => setExpandedImageFor(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4"
+          className="wk-image-overlay"
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label={`${imageItem.exercise?.name ?? 'Exercise'} image`}
             onClick={(event) => event.stopPropagation()}
-            className="relative rounded-2xl bg-white p-4"
+            className="wk-image-dialog"
           >
             <button
               type="button"
               aria-label="Close enlarged image"
               onClick={() => setExpandedImageFor(null)}
-              className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white text-xl text-slate-900 shadow"
+              className="wk-icon wk-image-close"
             >
               ×
             </button>
@@ -1211,6 +1190,6 @@ export function WorkoutLogger({
           </div>
         </div>
       )}
-    </section>
+    </>
   )
 }
