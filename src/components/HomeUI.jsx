@@ -1,4 +1,5 @@
 import './HomeUI.css'
+import { useState } from 'react'
 
 // Each symbol is a head (cx, cy, r) plus one stroked path on a 64 x 64 grid.
 const SYMBOLS = {
@@ -27,12 +28,6 @@ const SYMBOLS = {
     path: 'M4 47a10 10 0 1 0 20 0a10 10 0 1 0-20 0M40 47a10 10 0 1 0 20 0a10 10 0 1 0-20 0M37 18L23 27L34 35L31 48M37 18L42 28H51',
   },
   other: { path: 'M5 34H18L26 14L38 52L46 34H59' },
-}
-
-const NOTES = {
-  strength: 'Reps and sets',
-  core: 'Reps or time',
-  yoga: 'Time only',
 }
 
 // Accepts your own categories and Strava types such as "TrailRun" or "WeightTraining".
@@ -90,41 +85,169 @@ export function TabIcon({ name }) {
   )
 }
 
+function formatExerciseTarget(item) {
+  const targets = []
+  if (item.target_sets) {
+    targets.push(
+      item.target_reps
+        ? `${item.target_sets} x ${item.target_reps} reps`
+        : `${item.target_sets} sets`
+    )
+  } else if (item.target_reps) {
+    targets.push(`${item.target_reps} reps`)
+  }
+  if (item.duration_seconds) {
+    targets.push(`${item.duration_seconds}s`)
+  }
+  if (item.both_sides) targets.push('both sides')
+  return targets.join(' · ')
+}
+
+function workoutDuration(items = []) {
+  if (items.length === 0) return null
+
+  const totalSeconds = items.reduce((total, item) => {
+    if (item.duration_seconds) {
+      return total + item.duration_seconds * (item.both_sides ? 2 : 1)
+    }
+
+    const sets = Math.max(1, item.target_sets ?? 1)
+    const reps = (item.target_reps?.match(/\d+/g) ?? ['8'])
+      .map(Number)
+      .reduce((sum, value, _, values) => sum + value / values.length, 0)
+    return total + sets * reps * 3 + Math.max(0, sets - 1) * 60
+  }, 0)
+
+  return `~${Math.max(1, Math.ceil(totalSeconds / 60))} min`
+}
+
+function ExerciseList({ items = [] }) {
+  if (items.length === 0) {
+    return <p className="fx-exercise-empty">No exercises added yet.</p>
+  }
+
+  return (
+    <ul className="fx-exercises">
+      {items.map((item, index) => {
+        const target = formatExerciseTarget(item)
+        return (
+          <li key={item.id ?? `${item.exercise?.name}-${index}`} className="fx-exercise">
+            <span className="fx-exercise-name">
+              {item.exercise?.name ?? 'Exercise'}
+            </span>
+            {target && <span className="fx-exercise-target">{target}</span>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function HomeContent({ workouts = [], recent = [], onStart }) {
+  const [selectedCategory, setSelectedCategory] = useState(null)
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState(null)
+  const categories = [...new Set(workouts.map((workout) => workout.category))]
+  const selectedWorkout = workouts.find((workout) => workout.id === selectedWorkoutId)
+
   return (
     <div className="fx-home">
-      <h2 className="fx-heading">Your workouts</h2>
-      <div className="fx-tiles">
-        {workouts.map((w) => (
+      {selectedWorkout ? (
+        <section className="fx-drilldown">
           <button
-            key={w.id}
             type="button"
-            className={`fx-tile fx-${sportKey(w.category)}`}
-            onClick={() => onStart?.(w.id)}
+            className="fx-back"
+            onClick={() => setSelectedWorkoutId(null)}
           >
-            <span className="fx-tile-title">{w.title}</span>
-            <span className="fx-tile-note">{w.note ?? NOTES[sportKey(w.category)]}</span>
-            <SportIcon category={w.category} size={78} />
+            ‹ {selectedCategory}
           </button>
-        ))}
-      </div>
+          <h2 className="fx-heading">{selectedWorkout.title}</h2>
+          <button
+            type="button"
+            className="fx-start"
+            onClick={() => onStart?.(selectedWorkout.id)}
+          >
+            Start workout
+          </button>
+          <h3 className="fx-section-title">Exercises</h3>
+          <div className="fx-exercise-box">
+            <ExerciseList items={selectedWorkout.items} />
+          </div>
+        </section>
+      ) : selectedCategory ? (
+        <section className="fx-drilldown">
+          <button
+            type="button"
+            className="fx-back"
+            onClick={() => setSelectedCategory(null)}
+          >
+            ‹ All categories
+          </button>
+          <h2 className="fx-heading">{selectedCategory} workouts</h2>
+          <div className="fx-workout-list">
+            {workouts
+              .filter((workout) => workout.category === selectedCategory)
+              .map((workout) => (
+                <article key={workout.id} className="fx-workout-card">
+                  <div className="fx-workout-card-header">
+                    <button
+                      type="button"
+                      className="fx-workout-title"
+                      onClick={() => setSelectedWorkoutId(workout.id)}
+                    >
+                      {workout.title}
+                    </button>
+                    <span className="fx-workout-duration">
+                      {workoutDuration(workout.items) ?? '—'}
+                    </span>
+                  </div>
+                  <div className="fx-exercise-box">
+                    <ExerciseList items={workout.items} />
+                  </div>
+                </article>
+              ))}
+          </div>
+        </section>
+      ) : (
+        <>
+          <h2 className="fx-heading">Choose a category</h2>
+          <div className="fx-tiles">
+            {categories.map((category) => {
+              const count = workouts.filter((workout) => workout.category === category).length
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  className={`fx-tile fx-${sportKey(category)}`}
+                  onClick={() => setSelectedCategory(category)}
+                >
+                  <span className="fx-tile-title">{category}</span>
+                  <span className="fx-tile-note">
+                    {count} {count === 1 ? 'workout' : 'workouts'}
+                  </span>
+                  <SportIcon category={category} size={78} />
+                </button>
+              )
+            })}
+          </div>
 
-      <h2 className="fx-heading fx-heading-recent">Last 3 workouts</h2>
-      {recent.length === 0 && <p className="fx-empty">Finish a workout and it will show here.</p>}
-      <ul className="fx-recent">
-        {recent.slice(0, 3).map((r) => (
-          <li key={r.id} className="fx-row">
-            <span className={`fx-chip fx-${sportKey(r.category)}`}>
-              <SportIcon category={r.category} />
-            </span>
-            <span className="fx-row-text">
-              <span className="fx-row-title">{r.title}</span>
-              {r.detail && <span className="fx-row-detail">{r.detail}</span>}
-            </span>
-            <span className="fx-row-date">{dayLabel(r.date)}</span>
-          </li>
-        ))}
-      </ul>
+          <h2 className="fx-heading fx-heading-recent">Last 3 workouts</h2>
+          {recent.length === 0 && <p className="fx-empty">Finish a workout and it will show here.</p>}
+          <ul className="fx-recent">
+            {recent.slice(0, 3).map((r) => (
+              <li key={r.id} className="fx-row">
+                <span className={`fx-chip fx-${sportKey(r.category)}`}>
+                  <SportIcon category={r.category} />
+                </span>
+                <span className="fx-row-text">
+                  <span className="fx-row-title">{r.title}</span>
+                  {r.detail && <span className="fx-row-detail">{r.detail}</span>}
+                </span>
+                <span className="fx-row-date">{dayLabel(r.date)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

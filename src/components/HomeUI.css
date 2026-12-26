@@ -60,6 +60,71 @@
 .fx-tile-note { font-size: 14px; line-height: 20px; font-weight: 500; }
 .fx-tile .fx-icon { position: absolute; right: 10px; bottom: 6px; width: clamp(62px, 10.5vh, 86px); height: clamp(62px, 10.5vh, 86px); }
 
+.fx-drilldown { display: flex; flex-direction: column; gap: 10px; }
+.fx-back {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #8f3508;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fx-workout-list { display: flex; flex-direction: column; gap: 10px; }
+.fx-workout-card {
+  padding: 12px;
+  border: 1px solid #e6e4ee;
+  border-radius: 16px;
+  background: #fff;
+}
+.fx-workout-card-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fx-workout-title {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #16132b;
+  font: inherit;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+.fx-workout-duration { flex: none; color: #5a566e; font-size: 13px; font-weight: 600; }
+.fx-exercise-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: #f5f4f8;
+}
+.fx-exercises { list-style: none; margin: 0; padding: 0; }
+.fx-exercise { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.fx-exercise + .fx-exercise { border-top: 1px solid #e6e4ee; }
+.fx-exercise-name { min-width: 0; font-size: 14px; font-weight: 600; }
+.fx-exercise-target { flex: none; color: #5a566e; font-size: 12px; text-align: right; }
+.fx-exercise-empty { margin: 0; color: #5a566e; font-size: 13px; }
+.fx-section-title { margin: 4px 0 -6px; font-size: 15px; line-height: 20px; font-weight: 700; }
+.fx-start {
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 13px;
+  background: #f97316;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fx-start:active { background: #ea580c; }
+.fx-back:focus-visible,
+.fx-workout-title:focus-visible,
+.fx-start:focus-visible { outline: 3px solid #16132b; outline-offset: 2px; }
+
 .fx-recent { list-style: none; margin: 0; padding: 0; }
 .fx-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .fx-chip {

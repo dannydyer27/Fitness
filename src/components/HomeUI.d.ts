@@ -4,7 +4,16 @@ export interface HomeWorkout {
   id: string | number
   title: string
   category: string
-  note?: string
+  items?: HomeWorkoutExercise[]
+}
+
+export interface HomeWorkoutExercise {
+  id?: string
+  target_sets?: number | null
+  target_reps?: string | null
+  duration_seconds?: number | null
+  both_sides?: boolean
+  exercise?: { name: string } | null
 }
 
 export interface RecentWorkout {
@@ -20,5 +29,5 @@ export function TabIcon(props: { name: 'home' | 'history' | 'builder' }): ReactE
 export function HomeContent(props: {
   workouts?: HomeWorkout[]
   recent?: RecentWorkout[]
-  onStart?: (id: any) => void
+  onStart?: (id: string | number) => void
 }): ReactElement

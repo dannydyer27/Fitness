@@ -57,6 +57,7 @@ export default function App() {
   const [activeTemplate, setActiveTemplate] = useState<ActiveTemplate | null>(null)
 
   const [workouts, setWorkouts] = useState<Workout[]>([])
+  const [workoutItems, setWorkoutItems] = useState<WorkoutExercise[]>([])
   const [workoutsLoading, setWorkoutsLoading] = useState(false)
   const [recentWorkouts, setRecentWorkouts] = useState<RecentWorkout[]>([])
   const [recentWorkoutsLoading, setRecentWorkoutsLoading] = useState(true)
@@ -110,6 +111,7 @@ export default function App() {
   useEffect(() => {
     if (!session?.user) {
       setWorkouts([])
+      setWorkoutItems([])
       return
     }
 
@@ -122,12 +124,40 @@ export default function App() {
         .select('id, user_id, title, category, notes, created_at')
         .order('created_at', { ascending: true })
 
-      if (!active) return
       if (workoutsError) {
+        if (!active) return
         setError(workoutsError.message)
-      } else {
-        setWorkouts((data as Workout[]) ?? [])
+        setWorkouts([])
+        setWorkoutItems([])
+        setWorkoutsLoading(false)
+        return
       }
+
+      const loadedWorkouts = (data as Workout[]) ?? []
+      const workoutIds = loadedWorkouts.map((workout) => workout.id)
+      let loadedItems: WorkoutExercise[] = []
+
+      if (workoutIds.length > 0) {
+        const { data: itemData, error: itemsError } = await supabase
+          .from('workout_exercises')
+          .select('*, exercise:exercises(*)')
+          .in('workout_id', workoutIds)
+          .order('order_index', { ascending: true })
+
+        if (!active) return
+        if (itemsError) {
+          setError(itemsError.message)
+          setWorkouts(loadedWorkouts)
+          setWorkoutItems([])
+          setWorkoutsLoading(false)
+          return
+        }
+        loadedItems = (itemData as WorkoutExercise[]) ?? []
+      }
+
+      if (!active) return
+      setWorkouts(loadedWorkouts)
+      setWorkoutItems(loadedItems)
       setWorkoutsLoading(false)
     }
 
@@ -548,7 +578,12 @@ export default function App() {
               </p>
             )}
             <HomeContent
-              workouts={workouts.map(({ id, title, category }) => ({ id, title, category }))}
+              workouts={workouts.map(({ id, title, category }) => ({
+                id,
+                title,
+                category,
+                items: workoutItems.filter((item) => item.workout_id === id),
+              }))}
               recent={recentWorkoutsLoading ? [] : recentWorkouts.map((workout) => ({
                 id: workout.id,
                 title: workout.title,
