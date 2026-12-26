@@ -13,8 +13,7 @@ import { WorkoutLogger } from './components/WorkoutLogger'
 import { WorkoutHistory } from './components/WorkoutHistory'
 import { StravaPanel } from './components/StravaPanel'
 import { ExerciseImage } from './components/ExerciseImage'
-import { getActivityTone } from './lib/activityColors'
-import { formatDate } from './lib/formatDate'
+import { HomeContent, TabIcon } from './components/HomeUI'
 import { formatPace } from './lib/strava'
 
 type Tab = 'home' | 'history' | 'builder'
@@ -383,7 +382,7 @@ export default function App() {
           : 'Builder'
   return (
     <div className="app-shell bg-white text-slate-900">
-      <header className="app-header border-b border-orange-200 bg-white">
+      <header className="app-header fx-header">
         <div className="app-container">
           <div className="flex items-center gap-2">
             {(route === 'settings' || route === 'workout') && (
@@ -397,7 +396,7 @@ export default function App() {
               </button>
             )}
             <div>
-              <h1 className="app-title font-semibold text-slate-900">{headerTitle}</h1>
+              <h1>{headerTitle}</h1>
               {!session && (
                 <p className="text-sm text-slate-600">MD Fitness · Sign in to continue</p>
               )}
@@ -410,7 +409,7 @@ export default function App() {
               onClick={() => setRoute('settings')}
               aria-label="Open settings"
               title="Settings & Strava"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-500 text-sm font-semibold text-white ring-2 ring-orange-200 hover:bg-orange-600"
+              className="fx-avatar"
             >
               {getInitials(session.user.email)}
             </button>
@@ -418,7 +417,11 @@ export default function App() {
         </div>
       </header>
 
-      <main className="app-container app-main app-main-content space-y-4">
+      <main
+        className={`app-container app-main app-main-content space-y-4 ${
+          tab === 'home' && route === 'home' ? 'home-main' : ''
+        }`}
+      >
         {authMessage && (
           <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-950">
             {authMessage}
@@ -530,91 +533,39 @@ export default function App() {
           )
         ) : tab === 'home' ? (
           <section className="space-y-3">
-            <div className="home-workout-panel rounded-2xl border border-slate-200 bg-slate-50 p-3">
-              <h2 className="text-sm font-semibold text-slate-900">Last 3 workouts</h2>
-              {recentWorkoutsError && (
-                <p className="mt-1 text-sm text-red-700">{recentWorkoutsError}</p>
-              )}
-              {recentWorkoutsLoading ? (
-                <p className="mt-1 text-sm text-slate-600">Loading recent workouts...</p>
-              ) : recentWorkouts.length > 0 ? (
-                <ul className="mt-1 divide-y divide-slate-200">
-                  {recentWorkouts.map((workout) => {
-                    const tone = getActivityTone(workout.toneCategory)
-                    return (
-                      <li
-                        key={workout.id}
-                        className="flex min-w-0 items-center justify-between gap-2 py-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-sm font-medium text-slate-900">
-                              {workout.title}
-                            </span>
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${tone.badge}`}
-                            >
-                              {workout.category}
-                            </span>
-                          </div>
-                          {(workout.distanceM != null || workout.pace) && (
-                            <p className="mt-0.5 text-xs text-slate-600">
-                              {workout.distanceM != null
-                                ? `${(workout.distanceM / 1000).toFixed(2)} km`
-                                : ''}
-                              {workout.distanceM != null && workout.pace ? ' · ' : ''}
-                              {workout.pace ? `Pace ${workout.pace}` : ''}
-                            </p>
-                          )}
-                        </div>
-                        <span className="shrink-0 text-xs text-slate-600">
-                          {formatDate(workout.completedAt)}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : !recentWorkoutsError ? (
-                <p className="mt-1 text-sm text-slate-600">No completed workouts yet.</p>
-              ) : null}
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="text-sm font-semibold text-slate-900">Your workouts</h2>
-              {workoutsLoading ? (
-                <p className="text-sm text-slate-600">Loading workouts...</p>
-              ) : workouts.length === 0 ? (
-                <p className="text-sm text-slate-600">
-                  No saved workouts yet. Build one to get started.
-                </p>
-              ) : (
-                <div className="grid gap-2">
-                  {workouts.map((workout) => {
-                    const tone = getActivityTone(workout.category)
-                    return (
-                      <button
-                        key={workout.id}
-                        type="button"
-                        onClick={() => handleStartWorkoutFromHome(workout)}
-                        className={`w-full rounded-2xl border p-3 text-left transition ${tone.panel} ${tone.hover}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-900">{workout.title}</span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${tone.badge}`}
-                          >
-                            {workout.category}
-                          </span>
-                        </div>
-                        {workout.notes && (
-                          <p className="mt-1 text-sm text-slate-600">{workout.notes}</p>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+            {recentWorkoutsError && (
+              <p className="text-sm text-red-700">{recentWorkoutsError}</p>
+            )}
+            {recentWorkoutsLoading && (
+              <p className="text-sm text-slate-600">Loading recent workouts...</p>
+            )}
+            {workoutsLoading && (
+              <p className="text-sm text-slate-600">Loading workouts...</p>
+            )}
+            {!workoutsLoading && workouts.length === 0 && (
+              <p className="text-sm text-slate-600">
+                No saved workouts yet. Build one to get started.
+              </p>
+            )}
+            <HomeContent
+              workouts={workouts.map(({ id, title, category }) => ({ id, title, category }))}
+              recent={recentWorkoutsLoading ? [] : recentWorkouts.map((workout) => ({
+                id: workout.id,
+                title: workout.title,
+                category: workout.category,
+                detail:
+                  /run/i.test(workout.category) &&
+                  workout.distanceM != null &&
+                  workout.pace
+                    ? `${(workout.distanceM / 1000).toFixed(2)} km at ${workout.pace}`
+                    : undefined,
+                date: workout.completedAt,
+              }))}
+              onStart={(id) => {
+                const workout = workouts.find((item) => item.id === id)
+                if (workout) void handleStartWorkoutFromHome(workout)
+              }}
+            />
           </section>
         ) : tab === 'history' ? (
           <WorkoutHistory
@@ -724,7 +675,7 @@ export default function App() {
       {!hideBottomNav && (
         <nav
           aria-label="Primary"
-          className="app-footer border-t border-orange-200 bg-white"
+          className="app-footer fx-tabs"
         >
           <div className="app-container grid grid-cols-3">
             {(
@@ -737,16 +688,14 @@ export default function App() {
               <button
                 key={key}
                 type="button"
+                aria-current={tab === key ? 'page' : undefined}
                 onClick={() => {
                   setTab(key)
                   setRoute(key)
                 }}
-                className={`py-3 text-sm font-medium transition ${
-                  tab === key
-                    ? 'bg-orange-50 font-semibold text-orange-600'
-                    : 'text-slate-600 hover:bg-orange-50/60 hover:text-slate-900'
-                }`}
+                className="fx-tab"
               >
+                <TabIcon name={key} />
                 {label}
               </button>
             ))}

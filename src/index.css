@@ -85,6 +85,15 @@ body {
   padding-inline: 16px;
 }
 
+.app-header.fx-header > .app-container,
+.app-footer.fx-tabs .app-container {
+  padding-inline: 0;
+}
+
+.app-main.home-main {
+  padding-inline: 0;
+}
+
 .app-header {
   display: flex;
   align-items: center;

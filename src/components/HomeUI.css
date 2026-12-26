@@ -1,0 +1,141 @@
+.fx-home,
+.fx-header,
+.fx-tabs {
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #16132b;
+  box-sizing: border-box;
+}
+
+/* Sport colours */
+.fx-run { background: #ff8a3d; }
+.fx-swim { background: #63bdff; }
+.fx-strength { background: #ff7878; }
+.fx-yoga { background: #62d6a0; }
+.fx-core { background: #b9a0ff; }
+.fx-cycle { background: #ffd34d; }
+.fx-other { background: #d9d6e3; }
+
+.fx-icon { display: block; flex: none; }
+.fx-icon circle { fill: #16132b; }
+.fx-icon path {
+  fill: none;
+  stroke: #16132b;
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Home content */
+.fx-home { width: 100%; max-width: 504px; margin: 0 auto; padding: 12px 20px 0; text-align: left; }
+.fx-heading { margin: 0 0 8px; font-size: 17px; line-height: 24px; font-weight: 700; text-align: left; }
+.fx-heading-recent { margin: 14px 0 0; }
+
+.fx-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(clamp(124px, 19vh, 160px), auto);
+  gap: 10px;
+}
+.fx-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* With an odd number of workouts, the first tile spans the row. */
+.fx-tile:first-child:nth-last-child(odd) { grid-column: span 2; }
+.fx-tile:first-child:nth-last-child(odd) .fx-icon { width: 108px; height: 108px; right: 20px; }
+.fx-tile:first-child:nth-last-child(odd) .fx-tile-title { font-size: 24px; line-height: 28px; }
+.fx-tile:active { filter: brightness(0.94); }
+.fx-tile-title { font-size: 20px; line-height: 24px; font-weight: 800; }
+.fx-tile-note { font-size: 14px; line-height: 20px; font-weight: 500; }
+.fx-tile .fx-icon { position: absolute; right: 10px; bottom: 6px; width: clamp(62px, 10.5vh, 86px); height: clamp(62px, 10.5vh, 86px); }
+
+.fx-recent { list-style: none; margin: 0; padding: 0; }
+.fx-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.fx-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+}
+.fx-row-text { flex: 1; min-width: 0; }
+.fx-row-title { display: block; font-size: 16px; line-height: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-row-detail { display: block; font-size: 14px; line-height: 18px; color: #5a566e; }
+.fx-row-date { flex: none; font-size: 14px; color: #5a566e; }
+.fx-empty { margin: 8px 0; font-size: 14px; color: #5a566e; }
+
+/* Header */
+.fx-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(72px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 20px 0;
+  background: #fff;
+  border: 0;
+}
+.fx-header h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.5px; }
+.fx-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #16132b;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Bottom tabs */
+.fx-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: calc(72px + env(safe-area-inset-bottom));
+  padding: 0 20px env(safe-area-inset-bottom);
+  background: #fff;
+  border: 0;
+  border-top: 1px solid #e6e4ee;
+}
+.fx-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: #5a566e;
+  text-decoration: none;
+  cursor: pointer;
+}
+.fx-tab[aria-current='page'] { color: #b83f06; font-weight: 700; }
+.fx-tab-icon path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fx-tab[aria-current='page'] .fx-tab-icon-home path { fill: currentColor; }
+
+.fx-tile:focus-visible,
+.fx-tab:focus-visible,
+.fx-avatar:focus-visible { outline: 3px solid #16132b; outline-offset: 2px; }
