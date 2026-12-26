@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Exercise, WorkoutCategory, WorkoutExercise } from '../types/database'
 import { ExerciseImage } from './ExerciseImage'
@@ -36,12 +36,22 @@ interface ExerciseProgress {
   skipped: boolean
 }
 
+interface PausedTimer {
+  phase: 'exercise' | 'rest'
+  exerciseId: string
+  setId: string | null
+  remainingMs: number
+}
+
 interface WorkoutProgress {
   sessionId: string
   startedAt: number
   currentExerciseId: string
   exercises: Record<string, ExerciseProgress>
   saveAttempted: boolean
+  restEndsAt: number | null
+  pausedTimer: PausedTimer | null
+  timedSide: 'left' | 'right'
 }
 
 interface HistoryLog {
@@ -61,6 +71,8 @@ interface HistoryLog {
 interface ExerciseHistory {
   logs: HistoryLog[]
 }
+
+const TIMED_EXERCISE_REST_SECONDS = 5
 
 function formatTime(seconds: number) {
   const safeSeconds = Math.max(0, Math.floor(seconds))
@@ -139,6 +151,9 @@ function makeInitialProgress(
     currentExerciseId: items[0]?.id ?? '',
     exercises,
     saveAttempted: false,
+    restEndsAt: null,
+    pausedTimer: null,
+    timedSide: 'left',
   }
 }
 
@@ -224,6 +239,31 @@ function loadProgress(
         currentExerciseId,
         exercises,
         saveAttempted: parsed.saveAttempted === true,
+        restEndsAt:
+          typeof parsed.restEndsAt === 'number' && Number.isFinite(parsed.restEndsAt)
+            ? parsed.restEndsAt
+            : null,
+        pausedTimer:
+          isRecord(parsed.pausedTimer) &&
+          (parsed.pausedTimer.phase === 'exercise' || parsed.pausedTimer.phase === 'rest') &&
+          typeof parsed.pausedTimer.exerciseId === 'string' &&
+          typeof parsed.pausedTimer.remainingMs === 'number' &&
+          Number.isFinite(parsed.pausedTimer.remainingMs) &&
+          (parsed.pausedTimer.setId === null || typeof parsed.pausedTimer.setId === 'string')
+            ? {
+                phase: parsed.pausedTimer.phase,
+                exerciseId: parsed.pausedTimer.exerciseId,
+                setId:
+                  typeof parsed.pausedTimer.setId === 'string'
+                    ? parsed.pausedTimer.setId
+                    : null,
+                remainingMs:
+                  typeof parsed.pausedTimer.remainingMs === 'number'
+                    ? Math.max(0, parsed.pausedTimer.remainingMs)
+                    : 0,
+              }
+            : null,
+        timedSide: parsed.timedSide === 'right' ? 'right' : 'left',
       },
       error: null,
       loadedAt,
@@ -252,6 +292,141 @@ function updateExercise(
       ...progress.exercises,
       [exerciseId]: update(current),
     },
+  }
+}
+
+function clearTimedState(progress: WorkoutProgress): WorkoutProgress {
+  const exercises = Object.fromEntries(
+    Object.entries(progress.exercises).map(([exerciseId, exercise]) => [
+      exerciseId,
+      {
+        ...exercise,
+        sets: exercise.sets.map((set) =>
+          set.timerEndsAt == null ? set : { ...set, timerEndsAt: null }
+        ),
+      },
+    ])
+  )
+
+  return {
+    ...progress,
+    exercises,
+    restEndsAt: null,
+    pausedTimer: null,
+    timedSide: 'left',
+  }
+}
+
+function timedSetDuration(set: WorkoutSet) {
+  return Math.max(1, Math.ceil(parseNonNegativeNumber(set.seconds) ?? 1))
+}
+
+function startTimedExercise(
+  progress: WorkoutProgress,
+  item: ActiveTemplate['items'][number],
+  startedAt: number
+): WorkoutProgress {
+  const itemProgress = progress.exercises[item.id]
+  const nextSet = itemProgress?.sets.find((set) => !set.completed)
+  if (!itemProgress || !nextSet) {
+    return {
+      ...progress,
+      currentExerciseId: item.id,
+      restEndsAt: null,
+      pausedTimer: null,
+      timedSide: 'left',
+    }
+  }
+
+  return updateExercise(
+    {
+      ...progress,
+      currentExerciseId: item.id,
+      restEndsAt: null,
+      pausedTimer: null,
+      timedSide: 'left',
+    },
+    item.id,
+    (current) => ({
+      ...current,
+      sets: current.sets.map((set) =>
+        set.id === nextSet.id
+          ? {
+              ...set,
+              timerEndsAt: startedAt + timedSetDuration(set) * 1000,
+              touched: true,
+            }
+          : set
+      ),
+    })
+  )
+}
+
+function advanceTimedSet(
+  progress: WorkoutProgress,
+  item: ActiveTemplate['items'][number],
+  setId: string,
+  completedAt: number,
+  items: ActiveTemplate['items'],
+  category: WorkoutCategory
+): WorkoutProgress {
+  const itemProgress = progress.exercises[item.id]
+  const set = itemProgress?.sets.find((candidate) => candidate.id === setId)
+  if (!itemProgress || !set) return progress
+
+  if (item.both_sides && progress.timedSide === 'left') {
+    return updateExercise(
+      { ...progress, timedSide: 'right', restEndsAt: null, pausedTimer: null },
+      item.id,
+      (current) => ({
+        ...current,
+        sets: current.sets.map((candidate) =>
+          candidate.id === setId
+            ? {
+                ...candidate,
+                timerEndsAt: completedAt + timedSetDuration(candidate) * 1000,
+              }
+            : candidate
+        ),
+      })
+    )
+  }
+
+  const completed = updateExercise(progress, item.id, (current) => ({
+    ...current,
+    sets: current.sets.map((candidate) =>
+      candidate.id === setId
+        ? {
+            ...candidate,
+            completed: true,
+            completedAt: new Date(completedAt).toISOString(),
+            timerEndsAt: null,
+          }
+        : candidate
+    ),
+  }))
+  const nextSet = completed.exercises[item.id]?.sets.find((candidate) => !candidate.completed)
+  if (nextSet) {
+    return {
+      ...completed,
+      currentExerciseId: item.id,
+      restEndsAt: completedAt + TIMED_EXERCISE_REST_SECONDS * 1000,
+      pausedTimer: null,
+      timedSide: 'left',
+    }
+  }
+
+  const nextExerciseId = nextUnfinishedExerciseId(items, completed.exercises, item.id)
+  const nextItem = items.find((candidate) => candidate.id === nextExerciseId)
+  return {
+    ...completed,
+    currentExerciseId: nextExerciseId,
+    restEndsAt:
+      nextItem && nextItem.id !== item.id && isTimed(nextItem, category)
+        ? completedAt + TIMED_EXERCISE_REST_SECONDS * 1000
+        : null,
+    pausedTimer: null,
+    timedSide: 'left',
   }
 }
 
@@ -327,6 +502,7 @@ export function WorkoutLogger({
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [storageError, setStorageError] = useState(initialState.error)
+  const [audioError, setAudioError] = useState<string | null>(null)
   const [historyByExercise, setHistoryByExercise] = useState(
     () => new Map<string, ExerciseHistory>()
   )
@@ -336,8 +512,57 @@ export function WorkoutLogger({
   const exerciseRefs = useRef<Record<string, HTMLElement | null>>({})
   const stepRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const priorExerciseRef = useRef<string | null>(null)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const warningCueForRef = useRef<string | null>(null)
+  const completionCueForRef = useRef<string | null>(null)
+  const restTransitionForRef = useRef<number | null>(null)
   const isStrength = activeTemplate.category === 'Strength'
   const isLocked = progress.saveAttempted || isSaving || saveError !== null
+
+  const prepareAudio = useCallback(() => {
+    if (!('AudioContext' in window)) {
+      setAudioError('This browser does not support workout audio cues.')
+      return
+    }
+
+    try {
+      audioContextRef.current ??= new window.AudioContext()
+      if (audioContextRef.current.state === 'suspended') {
+        void audioContextRef.current.resume().catch((audioFailure: unknown) => {
+          setAudioError(`Could not enable workout audio. ${errorMessage(audioFailure)}`)
+        })
+      }
+      setAudioError(null)
+    } catch (audioFailure) {
+      setAudioError(`Could not enable workout audio. ${errorMessage(audioFailure)}`)
+    }
+  }, [])
+
+  const playBeep = useCallback((frequency: number) => {
+    const context = audioContextRef.current
+    if (!context) return
+
+    try {
+      const oscillator = context.createOscillator()
+      const volume = context.createGain()
+      oscillator.frequency.value = frequency
+      oscillator.type = 'sine'
+      volume.gain.setValueAtTime(0.18, context.currentTime)
+      volume.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.2)
+      oscillator.connect(volume)
+      volume.connect(context.destination)
+      oscillator.start()
+      oscillator.stop(context.currentTime + 0.2)
+    } catch (audioFailure) {
+      setAudioError(`Could not play workout audio. ${errorMessage(audioFailure)}`)
+    }
+  }, [])
+
+  const playCompletionBeeps = useCallback(() => {
+    for (const delay of [0, 300, 600]) {
+      window.setTimeout(() => playBeep(880), delay)
+    }
+  }, [playBeep])
   const completedSets = activeTemplate.items.reduce(
     (total, item) =>
       total + (progress.exercises[item.id]?.sets.filter((set) => set.completed).length ?? 0),
@@ -347,6 +572,12 @@ export function WorkoutLogger({
     (total, item) => total + (progress.exercises[item.id]?.sets.length ?? plannedSetCount(item)),
     0
   )
+  const hasTimedActivity =
+    progress.restEndsAt != null ||
+    progress.pausedTimer != null ||
+    activeTemplate.items.some((item) =>
+      progress.exercises[item.id]?.sets.some((set) => set.timerEndsAt != null)
+    )
   const totalVolume = activeTemplate.items.reduce((total, item) => {
     if (activeTemplate.category !== 'Strength') return total
     const itemState = progress.exercises[item.id]
@@ -365,7 +596,7 @@ export function WorkoutLogger({
   }, 0)
   const elapsedSeconds = Math.max(0, Math.floor((now - progress.startedAt) / 1000))
   const imageItem = activeTemplate.items.find((item) => item.id === expandedImageFor)
-  const visibleError = [externalError, saveError, storageError, historyError]
+  const visibleError = [externalError, saveError, storageError, historyError, audioError]
     .filter(Boolean)
     .join(' ')
 
@@ -402,6 +633,82 @@ export function WorkoutLogger({
       setStorageError(`Could not save the workout locally. ${errorMessage(storageError)}`)
     }
   }, [progress, storageKey])
+
+  useEffect(() => {
+    const hasActiveTimer = activeTemplate.items.some((item) =>
+      progress.exercises[item.id]?.sets.some((set) => set.timerEndsAt != null)
+    )
+    if (progress.pausedTimer || (!hasActiveTimer && progress.restEndsAt == null)) return
+
+    const interval = window.setInterval(() => {
+      const tickAt = Date.now()
+      if (progress.restEndsAt != null) {
+        if (
+          progress.restEndsAt > tickAt ||
+          restTransitionForRef.current === progress.restEndsAt
+        ) {
+          return
+        }
+        restTransitionForRef.current = progress.restEndsAt
+        const item = activeTemplate.items.find(
+          (candidate) => candidate.id === progress.currentExerciseId
+        )
+        const nextSet = item
+          ? progress.exercises[item.id]?.sets.find((set) => !set.completed)
+          : undefined
+        if (!item || !nextSet || !isTimed(item, activeTemplate.category)) return
+
+        playBeep(880)
+        setProgress((current) => {
+          if (current.restEndsAt !== progress.restEndsAt) return current
+          return startTimedExercise(current, item, tickAt)
+        })
+        return
+      }
+
+      const activeTimer = activeTemplate.items.flatMap((item) =>
+        (progress.exercises[item.id]?.sets ?? [])
+          .filter((set) => set.timerEndsAt != null)
+          .map((set) => ({ item, set }))
+      )[0]
+      if (!activeTimer?.set.timerEndsAt) return
+
+      const timerKey = `${activeTimer.item.id}:${activeTimer.set.id}:${progress.timedSide}`
+      const remainingMs = activeTimer.set.timerEndsAt - tickAt
+      if (
+        timedSetDuration(activeTimer.set) >= 10 &&
+        remainingMs <= 10_000 &&
+        remainingMs > 0 &&
+        warningCueForRef.current !== timerKey
+      ) {
+        warningCueForRef.current = timerKey
+        playBeep(660)
+      }
+      if (remainingMs > 0 || completionCueForRef.current === timerKey) return
+
+      completionCueForRef.current = timerKey
+      playCompletionBeeps()
+      if (activeTimer.item.both_sides && progress.timedSide === 'left') {
+        playBeep(880)
+      }
+      setProgress((current) => {
+        const currentSet = current.exercises[activeTimer.item.id]?.sets.find(
+          (set) => set.id === activeTimer.set.id
+        )
+        if (currentSet?.timerEndsAt !== activeTimer.set.timerEndsAt) return current
+        return advanceTimedSet(
+          current,
+          activeTimer.item,
+          activeTimer.set.id,
+          tickAt,
+          activeTemplate.items,
+          activeTemplate.category
+        )
+      })
+    }, 250)
+
+    return () => window.clearInterval(interval)
+  }, [activeTemplate.category, activeTemplate.items, playBeep, playCompletionBeeps, progress])
 
   useEffect(() => {
     const exerciseIds = [...new Set(activeTemplate.items.map((item) => item.exercise_id))]
@@ -459,67 +766,27 @@ export function WorkoutLogger({
     }
   }, [activeTemplate.items, isStrength, userId])
 
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      const tickAt = Date.now()
-      setNow(tickAt)
-      setProgress((current) => {
-        let updatedExercises = current.exercises
-        let changed = false
-
-        for (const item of activeTemplate.items) {
-          const itemState = current.exercises[item.id]
-          if (!itemState) continue
-          let updatedSets = itemState.sets
-          for (const [index, set] of itemState.sets.entries()) {
-            if (set.timerEndsAt == null || set.timerEndsAt > tickAt || set.completed) continue
-            if (!changed) updatedExercises = { ...current.exercises }
-            if (updatedSets === itemState.sets) updatedSets = [...itemState.sets]
-            updatedSets[index] = {
-              ...set,
-              completed: true,
-              completedAt: new Date(tickAt).toISOString(),
-              timerEndsAt: null,
-            }
-            changed = true
-          }
-          if (updatedSets !== itemState.sets) {
-            updatedExercises[item.id] = { ...itemState, sets: updatedSets }
-          }
-        }
-
-        if (!changed) return current
-        const currentExercise = updatedExercises[current.currentExerciseId]
-        const currentItemIsDone =
-          currentExercise?.sets.length &&
-          currentExercise.sets.every((set) => set.completed)
-        const nextId = currentItemIsDone
-          ? nextUnfinishedExerciseId(
-              activeTemplate.items,
-              updatedExercises,
-              current.currentExerciseId
-            )
-          : current.currentExerciseId
-        return {
-          ...current,
-          currentExerciseId: nextId,
-          exercises: updatedExercises,
-        }
-      })
-    }, 500)
-
-    return () => window.clearInterval(interval)
-  }, [activeTemplate.items])
-
   function chooseExercise(exerciseId: string) {
     if (isLocked) return
-    setProgress((current) =>
-      updateExercise(
-        { ...current, currentExerciseId: exerciseId },
-        exerciseId,
-        (exercise) => ({ ...exercise, skipped: false })
-      )
+    if (progress.currentExerciseId === exerciseId) return
+    const item = activeTemplate.items.find((candidate) => candidate.id === exerciseId)
+    if (!item) return
+
+    const now = Date.now()
+    const cleared = clearTimedState(progress)
+    const selected = updateExercise(
+      { ...cleared, currentExerciseId: exerciseId },
+      exerciseId,
+      (exercise) => ({ ...exercise, skipped: false })
     )
+    if (isTimed(item, activeTemplate.category)) {
+      warningCueForRef.current = null
+      completionCueForRef.current = null
+      prepareAudio()
+      setProgress(startTimedExercise(selected, item, now))
+    } else {
+      setProgress(selected)
+    }
   }
 
   function updateSet(
@@ -541,50 +808,162 @@ export function WorkoutLogger({
 
   function completeSet(exerciseId: string, setId: string) {
     if (isLocked) return
-    setProgress((current) => {
-      let updated = updateExercise(current, exerciseId, (exercise) => ({
-        ...exercise,
-        skipped: false,
-        sets: exercise.sets.map((set) =>
-          set.id === setId
-            ? {
-                ...set,
-                completed: !set.completed,
-                completedAt: set.completed ? null : new Date().toISOString(),
-                timerEndsAt: null,
-                touched: true,
-              }
-            : set
-        ),
-      }))
-      const state = updated.exercises[exerciseId]
-      if (state?.sets.length && state.sets.every((set) => set.completed)) {
-        updated = {
-          ...updated,
-          currentExerciseId: nextUnfinishedExerciseId(
-            activeTemplate.items,
-            updated.exercises,
-            exerciseId
-          ),
-        }
+    const item = activeTemplate.items.find((candidate) => candidate.id === exerciseId)
+    const itemState = progress.exercises[exerciseId]
+    const set = itemState?.sets.find((candidate) => candidate.id === setId)
+    if (!item || !set) return
+
+    const now = Date.now()
+    if (isTimed(item, activeTemplate.category)) {
+      if (set.completed) {
+        warningCueForRef.current = null
+        completionCueForRef.current = null
+        let updated = clearTimedState(progress)
+        updated = updateExercise(
+          { ...updated, currentExerciseId: item.id },
+          item.id,
+          (exercise) => ({
+            ...exercise,
+            sets: exercise.sets.map((candidate) =>
+              candidate.id === setId
+                ? { ...candidate, completed: false, completedAt: null, touched: true }
+                : candidate
+            ),
+          })
+        )
+        setProgress(updated)
+        return
       }
-      return updated
-    })
+
+      if (set.timerEndsAt != null) playCompletionBeeps()
+      if (item.both_sides && progress.timedSide === 'left') playBeep(880)
+      setProgress(
+        advanceTimedSet(
+          progress,
+          item,
+          setId,
+          now,
+          activeTemplate.items,
+          activeTemplate.category
+        )
+      )
+      return
+    }
+
+    let updated = updateExercise(progress, exerciseId, (exercise) => ({
+      ...exercise,
+      skipped: false,
+      sets: exercise.sets.map((candidate) =>
+        candidate.id === setId
+          ? {
+              ...candidate,
+              completed: !candidate.completed,
+              completedAt: candidate.completed ? null : new Date(now).toISOString(),
+              timerEndsAt: null,
+              touched: true,
+            }
+          : candidate
+      ),
+    }))
+    const updatedItem = updated.exercises[exerciseId]
+    if (updatedItem?.sets.length && updatedItem.sets.every((candidate) => candidate.completed)) {
+      const nextId = nextUnfinishedExerciseId(
+        activeTemplate.items,
+        updated.exercises,
+        exerciseId
+      )
+      const nextItem = activeTemplate.items.find((candidate) => candidate.id === nextId)
+      if (nextItem && isTimed(nextItem, activeTemplate.category)) {
+        warningCueForRef.current = null
+        completionCueForRef.current = null
+        prepareAudio()
+        updated = startTimedExercise(
+          { ...updated, currentExerciseId: nextItem.id },
+          nextItem,
+          now
+        )
+      } else {
+        updated = { ...updated, currentExerciseId: nextId }
+      }
+    }
+    setProgress(updated)
   }
 
-  function startStopTimer(item: WorkoutExercise, set: WorkoutSet) {
+  function controlTimedSet(item: WorkoutExercise, set: WorkoutSet) {
     if (isLocked) return
-    const deadline =
-      set.timerEndsAt == null
-        ? Date.now() + (parseNonNegativeNumber(set.seconds) ?? 0) * 1000
-        : null
-    if (deadline != null && deadline <= Date.now()) return
-    updateSet(item.id, set.id, (current) => ({
-      ...current,
-      timerEndsAt: deadline,
-      completed: false,
-      completedAt: null,
-    }))
+    const now = Date.now()
+    const paused = progress.pausedTimer
+
+    if (paused?.exerciseId === item.id) {
+      prepareAudio()
+      if (paused.phase === 'rest') {
+        setProgress({
+          ...progress,
+          restEndsAt: now + paused.remainingMs,
+          pausedTimer: null,
+        })
+      } else if (paused.setId) {
+        setProgress(
+          updateExercise(
+            { ...progress, pausedTimer: null },
+            item.id,
+            (exercise) => ({
+              ...exercise,
+              sets: exercise.sets.map((candidate) =>
+                candidate.id === paused.setId
+                  ? { ...candidate, timerEndsAt: now + paused.remainingMs }
+                  : candidate
+              ),
+            })
+          )
+        )
+      }
+      return
+    }
+
+    if (progress.restEndsAt != null && progress.currentExerciseId === item.id) {
+      setProgress({
+        ...progress,
+        restEndsAt: null,
+        pausedTimer: {
+          phase: 'rest',
+          exerciseId: item.id,
+          setId: null,
+          remainingMs: Math.max(0, progress.restEndsAt - now),
+        },
+      })
+      return
+    }
+
+    if (set.timerEndsAt != null) {
+      setProgress(
+        updateExercise(
+          {
+            ...progress,
+            pausedTimer: {
+              phase: 'exercise',
+              exerciseId: item.id,
+              setId: set.id,
+              remainingMs: Math.max(0, set.timerEndsAt - now),
+            },
+          },
+          item.id,
+          (exercise) => ({
+            ...exercise,
+            sets: exercise.sets.map((candidate) =>
+              candidate.id === set.id ? { ...candidate, timerEndsAt: null } : candidate
+            ),
+          })
+        )
+      )
+      return
+    }
+
+    warningCueForRef.current = null
+    completionCueForRef.current = null
+    prepareAudio()
+    const cleared = clearTimedState(progress)
+    setProgress(startTimedExercise(cleared, item, now))
   }
 
   function addSet(item: WorkoutExercise) {
@@ -635,33 +1014,57 @@ export function WorkoutLogger({
     const previousWeight =
       historyByExercise.get(item.exercise_id)?.logs.find((log) => log.weight_kg != null)
         ?.weight_kg ?? 0
-    setProgress((current) =>
-      updateExercise(current, item.id, () => ({
+    setProgress((current) => {
+      const resetProgress =
+        current.currentExerciseId === item.id ? clearTimedState(current) : current
+      return updateExercise(resetProgress, item.id, () => ({
         sets: Array.from({ length: plannedSetCount(item) }, () =>
           defaultSet(item, activeTemplate.category, previousWeight)
         ),
         skipped: false,
       }))
-    )
+    })
   }
 
   function skipExercise(itemId: string) {
     if (isLocked) return
-    setProgress((current) => {
-      const updated = updateExercise(current, itemId, (exercise) => ({
-        ...exercise,
-        skipped: true,
-        sets: exercise.sets.map((set) => ({ ...set, timerEndsAt: null })),
-      }))
-      return {
-        ...updated,
-        currentExerciseId: nextUnfinishedExerciseId(
-          activeTemplate.items,
-          updated.exercises,
-          itemId
-        ),
+    const previousItem = activeTemplate.items.find((item) => item.id === itemId)
+    if (!previousItem) return
+    if (progress.currentExerciseId !== itemId) {
+      setProgress((current) =>
+        updateExercise(current, itemId, (exercise) => ({ ...exercise, skipped: true }))
+      )
+      return
+    }
+    const now = Date.now()
+    let updated = updateExercise(clearTimedState(progress), itemId, (exercise) => ({
+      ...exercise,
+      skipped: true,
+    }))
+    const nextId = nextUnfinishedExerciseId(
+      activeTemplate.items,
+      updated.exercises,
+      itemId
+    )
+    const nextItem = activeTemplate.items.find((item) => item.id === nextId)
+    if (nextItem && isTimed(nextItem, activeTemplate.category)) {
+      updated = { ...updated, currentExerciseId: nextItem.id }
+      if (isTimed(previousItem, activeTemplate.category)) {
+        updated = {
+          ...updated,
+          restEndsAt: now + TIMED_EXERCISE_REST_SECONDS * 1000,
+          timedSide: 'left',
+        }
+      } else {
+        warningCueForRef.current = null
+        completionCueForRef.current = null
+        prepareAudio()
+        updated = startTimedExercise(updated, nextItem, now)
       }
-    })
+    } else {
+      updated = { ...updated, currentExerciseId: nextId }
+    }
+    setProgress(updated)
   }
 
   function persistBeforeSave(nextProgress: WorkoutProgress) {
@@ -1094,28 +1497,54 @@ export function WorkoutLogger({
                 <span />
               </div>
               {itemState.sets.map((set, setIndex) => {
-                const remainingSeconds =
-                  set.timerEndsAt == null
-                    ? parseNonNegativeNumber(set.seconds) ?? 0
-                    : Math.max(0, Math.ceil((set.timerEndsAt - now) / 1000))
+                const nextUncompletedSetId = itemState.sets.find(
+                  (candidate) => !candidate.completed
+                )?.id
+                const isRestSet =
+                  itemTimed &&
+                  progress.currentExerciseId === item.id &&
+                  (progress.restEndsAt != null || progress.pausedTimer?.phase === 'rest') &&
+                  nextUncompletedSetId === set.id
+                const isPausedSet =
+                  progress.pausedTimer?.exerciseId === item.id &&
+                  (progress.pausedTimer.phase === 'rest'
+                    ? isRestSet
+                    : progress.pausedTimer.setId === set.id)
+                const hasTimerActive = hasTimedActivity
+                const isTimerControl =
+                  set.timerEndsAt != null ||
+                  isRestSet ||
+                  (progress.pausedTimer?.phase === 'exercise' &&
+                    progress.pausedTimer.setId === set.id)
+                const remainingSeconds = isRestSet && progress.restEndsAt != null
+                  ? Math.max(0, Math.ceil((progress.restEndsAt - now) / 1000))
+                  : isPausedSet
+                    ? Math.ceil((progress.pausedTimer?.remainingMs ?? 0) / 1000)
+                    : set.timerEndsAt == null
+                      ? timedSetDuration(set)
+                      : Math.max(0, Math.ceil((set.timerEndsAt - now) / 1000))
+                const timerIsActive = set.timerEndsAt != null || isRestSet
                 return (
                   <div key={set.id} className="wk-set-block">
                     <div className="wk-set">
                       <span className="wk-num">{setIndex + 1}</span>
                       {isStrength &&
                         renderNumberControl(item, set, 'weightKg', 'Weight (kg)', 2.5)}
-                      {renderNumberControl(
-                        item,
-                        set,
-                        itemTimed ? 'seconds' : 'reps',
-                        itemTimed ? 'Seconds' : 'Reps',
-                        1
+                      {itemTimed ? (
+                        <span className="wk-timed-value" aria-label={`Timer ${formatTime(remainingSeconds)}`}>
+                          {formatTime(remainingSeconds)}
+                          {item.both_sides && set.timerEndsAt != null && (
+                            <small>{progress.timedSide === 'left' ? 'Left' : 'Right'}</small>
+                          )}
+                        </span>
+                      ) : (
+                        renderNumberControl(item, set, 'reps', 'Reps', 1)
                       )}
                       <button
                         type="button"
                         className="wk-check"
                         aria-pressed={set.completed}
-                        aria-label={`${set.completed ? 'Undo' : 'Complete'} set ${setIndex + 1}`}
+                        aria-label={`${set.completed ? 'Undo' : 'Complete'} ${itemTimed ? 'timed ' : ''}set ${setIndex + 1}`}
                         disabled={isLocked}
                         onClick={() => completeSet(item.id, set.id)}
                       >
@@ -1126,12 +1555,18 @@ export function WorkoutLogger({
                       <button
                         type="button"
                         className="wk-timer"
-                        disabled={isLocked || set.completed}
-                        onClick={() => startStopTimer(item, set)}
+                        disabled={
+                          isLocked ||
+                          (set.completed && !isPausedSet) ||
+                          (hasTimerActive && !isTimerControl)
+                        }
+                        onClick={() => controlTimedSet(item, set)}
                       >
-                        {set.timerEndsAt == null
-                          ? 'Start timer'
-                          : `Stop · ${formatTime(remainingSeconds)}`}
+                        {isPausedSet
+                          ? `Resume · ${formatTime(remainingSeconds)}`
+                          : timerIsActive
+                            ? `Pause · ${formatTime(remainingSeconds)}`
+                            : 'Start timer'}
                       </button>
                     )}
                     {setIndex >= plannedSetCount(item) && (

@@ -407,6 +407,26 @@
   text-align: center;
 }
 
+.wk-timed-value {
+  display: flex;
+  min-width: 0;
+  min-height: 40px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--wk-field);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.wk-timed-value small {
+  color: var(--wk-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
 .wk .wk-check {
   position: relative;
   display: grid;
@@ -448,7 +468,7 @@
 
 .wk-timer {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 4px !important;
   padding: 0 8px !important;
   border-radius: 10px !important;
