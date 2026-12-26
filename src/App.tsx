@@ -16,6 +16,7 @@ import { ExerciseImage } from './components/ExerciseImage'
 import { HomeContent, TabIcon } from './components/HomeUI'
 import { PlanCalendar } from './components/PlanCalendar'
 import { formatPace } from './lib/strava'
+import { localDateKey } from './lib/localDate'
 
 type Tab = 'home' | 'history' | 'plan' | 'builder'
 type Route = Tab | 'settings' | 'workout'
@@ -274,7 +275,7 @@ export default function App() {
           { workoutId: string | null; completedAt: string }
         >()
         for (const row of logsRes.data ?? []) {
-          const day = row.completed_at.slice(0, 10)
+          const day = localDateKey(row.completed_at)
           const key = `${day}::${row.workout_id ?? 'freestyle'}`
           if (!groupedLogs.has(key)) {
             groupedLogs.set(key, {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Exercise, WorkoutCategory, WorkoutExercise } from '../types/database'
+import { localDateKey } from '../lib/localDate'
 import { ExerciseImage } from './ExerciseImage'
 import './workout-compact.css'
 
@@ -451,7 +452,7 @@ function historyForExercises(logs: HistoryLog[]) {
   const latestByExercise = new Map<string, ExerciseHistory>()
 
   for (const log of logs) {
-    const date = log.completed_at.slice(0, 10)
+    const date = localDateKey(log.completed_at)
     const sessionKey = log.session_id ?? `${log.workout_id ?? 'legacy'}:${date}`
     const groupKey = `${log.exercise_id}:${sessionKey}:${log.order_index}`
     const group = grouped.get(groupKey) ?? []

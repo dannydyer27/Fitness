@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { localDateKey } from '../lib/localDate'
 
 interface PlanCalendarProps {
   userId: string
@@ -16,17 +17,13 @@ interface PlannedWorkout {
 }
 
 function monthDateKey(year: number, month: number, day = 1) {
-  return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
+  return localDateKey(new Date(year, month, day))
 }
 
 function startOfWeek(date: Date) {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
   start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
   return start
-}
-
-function localDateKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
@@ -86,10 +83,8 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
 
   useEffect(() => {
     let active = true
-    const startKey = monthDateKey(month.getFullYear(), month.getMonth())
-    const endKey = monthDateKey(month.getFullYear(), month.getMonth() + 1)
-    const start = `${startKey}T00:00:00.000Z`
-    const end = `${endKey}T00:00:00.000Z`
+    const start = new Date(month.getFullYear(), month.getMonth(), 1).toISOString()
+    const end = new Date(month.getFullYear(), month.getMonth() + 1, 1).toISOString()
 
     async function loadActivityDays() {
       setLoading(true)
@@ -126,13 +121,13 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
 
       const dates = new Set<string>()
       for (const date of sessionsRes.data ?? []) {
-        dates.add(date.completed_at.slice(0, 10))
+        dates.add(localDateKey(date.completed_at))
       }
       for (const date of logsRes.data ?? []) {
-        dates.add(date.completed_at.slice(0, 10))
+        dates.add(localDateKey(date.completed_at))
       }
       for (const date of stravaRes.data ?? []) {
-        dates.add(date.start_date.slice(0, 10))
+        dates.add(localDateKey(date.start_date))
       }
       setActivityDays(dates)
       setLoading(false)

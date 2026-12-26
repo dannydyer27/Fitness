@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { getActivityTone } from '../lib/activityColors'
 import { formatDate } from '../lib/formatDate'
 import { formatPace } from '../lib/strava'
+import { localDateKey } from '../lib/localDate'
 import type {
   Exercise,
   StravaActivity,
@@ -128,7 +129,7 @@ export function WorkoutHistory({
   const items = useMemo<HistoryItem[]>(() => {
     const grouped = new Map<string, WorkoutLog[]>()
     for (const row of logs) {
-      const day = row.completed_at.slice(0, 10)
+      const day = localDateKey(row.completed_at)
       const key = `${day}::${row.workout_id ?? 'freestyle'}`
       const bucket = grouped.get(key) ?? []
       bucket.push(row)
@@ -154,7 +155,7 @@ export function WorkoutHistory({
     const stravaItems: HistoryItem[] = activities.map((a) => ({
       kind: 'strava',
       id: String(a.strava_id),
-      dateKey: a.start_date.slice(0, 10),
+      dateKey: localDateKey(a.start_date),
       timestamp: a.start_date,
       activity: a,
     }))
@@ -162,7 +163,7 @@ export function WorkoutHistory({
     const sessionItems: HistoryItem[] = sessions.map((session) => ({
       kind: 'session',
       id: session.id,
-      dateKey: session.completed_at.slice(0, 10),
+      dateKey: localDateKey(session.completed_at),
       timestamp: session.completed_at,
       session,
     }))
