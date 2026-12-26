@@ -81,14 +81,13 @@ export function WorkoutLogger({
   const remainingRef = useRef(initialDuration)
   const audioContextRef = useRef<AudioContext | null>(null)
   const completionIdRef = useRef<string | null>(null)
+  const exerciseRefs = useRef<(HTMLElement | null)[]>([])
+  const previousIndexRef = useRef(currentIndex)
   const [previousPerformance, setPreviousPerformance] =
     useState<PreviousPerformance | null>(null)
 
   const currentItem = activeTemplate.items[currentIndex]
   const totalSets = Math.max(1, currentItem?.target_sets ?? 1)
-  const exerciseInstructions =
-    currentItem?.exercise?.instructions?.trim() || currentItem?.notes?.trim()
-  const instructionsOpen = instructionsOpenFor === currentItem?.id
 
   useEffect(() => {
     const startedAt = Date.now()
@@ -97,6 +96,15 @@ export function WorkoutLogger({
     }, 1000)
     return () => window.clearInterval(interval)
   }, [])
+
+  useEffect(() => {
+    if (previousIndexRef.current === currentIndex) return
+    previousIndexRef.current = currentIndex
+    exerciseRefs.current[currentIndex]?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    })
+  }, [currentIndex])
 
   useEffect(() => {
     const exerciseId = currentItem?.exercise_id
@@ -492,9 +500,6 @@ export function WorkoutLogger({
     )
   }
 
-  const exerciseName = currentItem.exercise?.name ?? 'Exercise'
-  const nextItem = activeTemplate.items[currentIndex + 1]
-
   return (
     <section className="space-y-4">
       {wakeLockMessage && (
@@ -507,7 +512,7 @@ export function WorkoutLogger({
           {audioMessage}
         </p>
       )}
-      <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+      <div className="sticky top-0 z-20 rounded-2xl border border-orange-200 bg-orange-50 p-4 shadow-sm">
         <div className="flex items-center justify-between text-xs text-slate-600">
           <span>{activeTemplate.title}</span>
           <div className="text-right">
@@ -527,176 +532,208 @@ export function WorkoutLogger({
             }}
           />
         </div>
-        {!isStrength && (
-          <div className="mt-4 space-y-3 rounded-xl border border-orange-200 bg-white p-3 text-center">
-            {timerPhase === 'rest' && (
-              <p className="text-sm font-medium text-slate-700">Rest before next exercise</p>
-            )}
-            <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">
-              {formatTime(remainingSeconds)}
-            </p>
-            <button
-              type="button"
-              onClick={handleTimerToggle}
-              disabled={saving}
-              className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
-            >
-              {timerRunning
-                ? timerPhase === 'rest'
-                  ? 'Pause rest'
-                  : 'Pause'
-                : timerPhase === 'rest'
-                  ? 'Start rest'
-                  : 'Start'}
-            </button>
-            <button
-              type="button"
-              onClick={handleSkipExercise}
-              disabled={saving}
-              className="w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
-            >
-              {timerPhase === 'rest' ? 'Skip rest' : 'Skip exercise'}
-            </button>
-            {error && <p className="text-sm text-red-700">{error}</p>}
-          </div>
-        )}
-        <div className="mt-4 flex items-start gap-3">
-          {currentItem.exercise && (
-            <ExerciseImage
-              exercise={currentItem.exercise}
-              className="max-h-56 min-w-0 flex-1 rounded-xl object-cover"
-            />
-          )}
-          <button
-            type="button"
-            aria-label={`Show instructions for ${exerciseName}`}
-            aria-expanded={instructionsOpen}
-            aria-controls={`exercise-instructions-${currentItem.id}`}
-            title="Exercise instructions"
-            onClick={() =>
-              setInstructionsOpenFor((openFor) =>
-                openFor === currentItem.id ? null : currentItem.id
-              )
-            }
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-orange-300 bg-white text-orange-900 hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700"
-          >
-            <span aria-hidden="true" className="text-lg font-bold">i</span>
-          </button>
-        </div>
-        <div
-          id={`exercise-instructions-${currentItem.id}`}
-          hidden={!instructionsOpen}
-          className="mt-3 whitespace-pre-wrap rounded-lg border border-orange-200 bg-white/80 px-3 py-2 text-sm text-slate-700"
-        >
-          {exerciseInstructions || 'No instructions have been added for this exercise.'}
-        </div>
-        <h2 className="mt-5 text-xl font-semibold text-slate-900">{exerciseName}</h2>
-        {isStrength && (
-          <p className="mt-1 text-sm text-slate-600">
-            {previousPerformance?.exerciseId !== currentItem.exercise_id ? (
-              'Loading previous performance...'
-            ) : previousPerformance.status === 'error' ? (
-              `Could not load previous performance: ${previousPerformance.message}`
-            ) : previousPerformance.result ? (
-              `Last time: ${previousPerformance.result.reps ?? '—'} reps · ${
-                previousPerformance.result.weight_kg != null
-                  ? `${previousPerformance.result.weight_kg} kg`
-                  : 'weight not recorded'
-              }`
-            ) : (
-              'No previous performance logged.'
-            )}
-          </p>
-        )}
-        {isStrength ? (
-          <p className="mt-1 text-sm text-slate-600">
-            {totalSets} {totalSets === 1 ? 'set' : 'sets'} · {currentItem.target_reps ?? 'reps'} reps
-          </p>
-        ) : (
-          <p className="mt-1 text-sm text-slate-600">
-            {timerPhase === 'rest'
-              ? `Rest · next exercise ${formatTime(Math.max(1, currentItem.duration_seconds ?? 30))}`
-              : `Timed${currentItem.both_sides ? ` · ${currentSide === 'left' ? 'Left' : 'Right'} side` : ''}`}
-          </p>
-        )}
-        <p className="mt-2 text-sm text-slate-700">
-          <span className="font-medium">{timerPhase === 'rest' ? 'Starting:' : 'Next:'}</span>{' '}
-          {timerPhase === 'rest'
-            ? exerciseName
-            : !isStrength && currentItem.both_sides && currentSide === 'left'
-              ? `Right side — ${exerciseName}`
-              : nextItem?.exercise?.name ?? (nextItem ? 'Next exercise' : 'Workout complete')}
-        </p>
       </div>
 
-      {isStrength && (
-        <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
-          <form onSubmit={handleLogSet} className="space-y-4">
-            <div className="grid grid-cols-[3rem_1fr_1fr] gap-2 text-xs font-medium text-slate-600">
-              <span>Set</span>
-              <span>Reps</span>
-              <span>Weight (kg)</span>
-            </div>
-            {setEntries.map((set, index) => (
-              <div
-                key={index}
-                className="grid grid-cols-[3rem_1fr_1fr] items-center gap-2"
-              >
-                <span className="text-sm font-medium text-slate-700">{index + 1}</span>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  aria-label={`Set ${index + 1} reps`}
-                  value={set.reps}
-                  onChange={(event) =>
-                    setSetEntries((entries) =>
-                      entries.map((entry, entryIndex) =>
-                        entryIndex === index ? { ...entry, reps: event.target.value } : entry
-                      )
-                    )
-                  }
-                  className="w-full rounded-lg border border-orange-200 bg-white px-2 py-2.5 text-base text-slate-900"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  step="0.5"
-                  aria-label={`Set ${index + 1} weight in kg`}
-                  value={set.weightKg}
-                  onChange={(event) =>
-                    setSetEntries((entries) =>
-                      entries.map((entry, entryIndex) =>
-                        entryIndex === index
-                          ? { ...entry, weightKg: event.target.value }
-                          : entry
-                      )
-                    )
-                  }
-                  className="w-full rounded-lg border border-orange-200 bg-white px-2 py-2.5 text-base text-slate-900"
-                />
-              </div>
-            ))}
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : 'Save sets and continue'}
-            </button>
-          </form>
-          {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+      {activeTemplate.items.map((item, index) => {
+        const isCurrent = index === currentIndex
+        const itemName = item.exercise?.name ?? 'Exercise'
+        const itemInstructions =
+          item.exercise?.instructions?.trim() || item.notes?.trim()
+        const itemInstructionsOpen = instructionsOpenFor === item.id
+        const itemSets = Math.max(1, item.target_sets ?? 1)
+        const nextItem = activeTemplate.items[index + 1]
 
-          <button
-            type="button"
-            onClick={handleSkipExercise}
-            disabled={saving}
-            className="mt-3 w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+        return (
+          <article
+            key={`${item.id ?? item.exercise_id}-${index}`}
+            ref={(element) => {
+              exerciseRefs.current[index] = element
+            }}
+            aria-current={isCurrent ? 'step' : undefined}
+            className={`scroll-mt-32 rounded-2xl border p-4 ${
+              isCurrent
+                ? 'border-orange-400 bg-orange-50'
+                : 'border-orange-200 bg-white'
+            }`}
           >
-            Skip exercise
-          </button>
-        </div>
-      )}
+            <p className="mb-2 text-xs font-medium text-slate-600">
+              Exercise {index + 1} of {activeTemplate.items.length}
+            </p>
+            {item.exercise && (
+              <div className="flex items-start gap-3">
+                <ExerciseImage
+                  exercise={item.exercise}
+                  className="max-h-56 min-w-0 flex-1 rounded-xl object-cover"
+                />
+                <button
+                  type="button"
+                  aria-label={`Show instructions for ${itemName}`}
+                  aria-expanded={itemInstructionsOpen}
+                  aria-controls={`exercise-instructions-${item.id}`}
+                  title="Exercise instructions"
+                  onClick={() =>
+                    setInstructionsOpenFor((openFor) =>
+                      openFor === item.id ? null : item.id
+                    )
+                  }
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-orange-300 bg-white text-orange-900 hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700"
+                >
+                  <span aria-hidden="true" className="text-lg font-bold">i</span>
+                </button>
+              </div>
+            )}
+            <div
+              id={`exercise-instructions-${item.id}`}
+              hidden={!itemInstructionsOpen}
+              className="mt-3 whitespace-pre-wrap rounded-lg border border-orange-200 bg-white/80 px-3 py-2 text-sm text-slate-700"
+            >
+              {itemInstructions || 'No instructions have been added for this exercise.'}
+            </div>
+            <h2 className="mt-5 text-xl font-semibold text-slate-900">{itemName}</h2>
+            {isStrength && isCurrent && (
+              <p className="mt-1 text-sm text-slate-600">
+                {previousPerformance?.exerciseId !== item.exercise_id ? (
+                  'Loading previous performance...'
+                ) : previousPerformance.status === 'error' ? (
+                  `Could not load previous performance: ${previousPerformance.message}`
+                ) : previousPerformance.result ? (
+                  `Last time: ${previousPerformance.result.reps ?? '—'} reps · ${
+                    previousPerformance.result.weight_kg != null
+                      ? `${previousPerformance.result.weight_kg} kg`
+                      : 'weight not recorded'
+                  }`
+                ) : (
+                  'No previous performance logged.'
+                )}
+              </p>
+            )}
+            {isStrength ? (
+              <p className="mt-1 text-sm text-slate-600">
+                {itemSets} {itemSets === 1 ? 'set' : 'sets'} · {item.target_reps ?? 'reps'} reps
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">
+                {isCurrent && timerPhase === 'rest'
+                  ? `Rest · next exercise ${formatTime(Math.max(1, item.duration_seconds ?? 30))}`
+                  : `Timed${item.both_sides ? ` · ${isCurrent && currentSide === 'right' ? 'Right' : 'Left'} side` : ''}`}
+              </p>
+            )}
+            {!isStrength && isCurrent && (
+              <div className="mt-4 space-y-3 rounded-xl border border-orange-200 bg-white p-3 text-center">
+                {timerPhase === 'rest' && (
+                  <p className="text-sm font-medium text-slate-700">Rest before next exercise</p>
+                )}
+                <p className="font-mono text-5xl font-semibold tabular-nums text-slate-900">
+                  {formatTime(remainingSeconds)}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleTimerToggle}
+                  disabled={saving}
+                  className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
+                >
+                  {timerRunning
+                    ? timerPhase === 'rest'
+                      ? 'Pause rest'
+                      : 'Pause'
+                    : timerPhase === 'rest'
+                      ? 'Start rest'
+                      : 'Start'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSkipExercise}
+                  disabled={saving}
+                  className="w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+                >
+                  {timerPhase === 'rest' ? 'Skip rest' : 'Skip exercise'}
+                </button>
+                {error && <p className="text-sm text-red-700">{error}</p>}
+              </div>
+            )}
+            {isCurrent && (
+              <p className="mt-2 text-sm text-slate-700">
+                <span className="font-medium">{timerPhase === 'rest' ? 'Starting:' : 'Next:'}</span>{' '}
+                {timerPhase === 'rest'
+                  ? itemName
+                  : !isStrength && item.both_sides && currentSide === 'left'
+                    ? `Right side — ${itemName}`
+                    : nextItem?.exercise?.name ?? (nextItem ? 'Next exercise' : 'Workout complete')}
+              </p>
+            )}
+            {isStrength && isCurrent && (
+              <div className="mt-4 rounded-xl border border-orange-200 bg-white p-4">
+                <form onSubmit={handleLogSet} className="space-y-4">
+                  <div className="grid grid-cols-[3rem_1fr_1fr] gap-2 text-xs font-medium text-slate-600">
+                    <span>Set</span>
+                    <span>Reps</span>
+                    <span>Weight (kg)</span>
+                  </div>
+                  {setEntries.map((set, setIndex) => (
+                    <div
+                      key={setIndex}
+                      className="grid grid-cols-[3rem_1fr_1fr] items-center gap-2"
+                    >
+                      <span className="text-sm font-medium text-slate-700">{setIndex + 1}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        aria-label={`Set ${setIndex + 1} reps`}
+                        value={set.reps}
+                        onChange={(event) =>
+                          setSetEntries((entries) =>
+                            entries.map((entry, entryIndex) =>
+                              entryIndex === setIndex
+                                ? { ...entry, reps: event.target.value }
+                                : entry
+                            )
+                          )
+                        }
+                        className="w-full rounded-lg border border-orange-200 bg-white px-2 py-2.5 text-base text-slate-900"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.5"
+                        aria-label={`Set ${setIndex + 1} weight in kg`}
+                        value={set.weightKg}
+                        onChange={(event) =>
+                          setSetEntries((entries) =>
+                            entries.map((entry, entryIndex) =>
+                              entryIndex === setIndex
+                                ? { ...entry, weightKg: event.target.value }
+                                : entry
+                            )
+                          )
+                        }
+                        className="w-full rounded-lg border border-orange-200 bg-white px-2 py-2.5 text-base text-slate-900"
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : 'Save sets and continue'}
+                  </button>
+                </form>
+                {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
+
+                <button
+                  type="button"
+                  onClick={handleSkipExercise}
+                  disabled={saving}
+                  className="mt-3 w-full rounded-xl border border-orange-300 bg-white px-4 py-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+                >
+                  Skip exercise
+                </button>
+              </div>
+            )}
+          </article>
+        )
+      })}
     </section>
   )
 }
