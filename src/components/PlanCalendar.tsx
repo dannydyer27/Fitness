@@ -20,10 +20,8 @@ function monthDateKey(year: number, month: number, day = 1) {
   return localDateKey(new Date(year, month, day))
 }
 
-function startOfWeek(date: Date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
-  return start
+function startOfDay(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
 export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
@@ -31,8 +29,8 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
   const [month, setMonth] = useState(
     () => new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1)
   )
-  const [currentWeek] = useState(() => startOfWeek(new Date()))
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()))
+  const [currentPlanStart] = useState(() => startOfDay(new Date()))
+  const [planStart, setPlanStart] = useState(() => new Date(currentPlanStart))
   const [activityDays, setActivityDays] = useState<Set<string>>(() => new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -61,21 +59,22 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
     }
   }, [currentMonth, month])
 
-  const weekDays = useMemo(
+  const planDays = useMemo(
     () =>
       Array.from({ length: 7 }, (_, index) => {
-        const date = new Date(weekStart)
+        const date = new Date(planStart)
         date.setDate(date.getDate() + index)
         return date
       }),
-    [weekStart]
+    [planStart]
   )
-  const weekEnd = weekDays[6]
-  const isCurrentWeek = weekStart.getTime() === currentWeek.getTime()
-  const weekLabel = `${weekStart.toLocaleDateString(undefined, {
+  const planEnd = planDays[6]
+  const isCurrentPlan = localDateKey(planStart) === localDateKey(currentPlanStart)
+  const planDateRange = `${planStart.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
-  })} – ${weekEnd.toLocaleDateString(undefined, {
+    year: 'numeric',
+  })} – ${planEnd.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -141,8 +140,8 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
 
   useEffect(() => {
     let active = true
-    const startDate = localDateKey(weekStart)
-    const endDate = localDateKey(weekEnd)
+    const startDate = localDateKey(planStart)
+    const endDate = localDateKey(planEnd)
 
     async function loadPlannedWorkouts() {
       setPlansLoading(true)
@@ -169,7 +168,7 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
     return () => {
       active = false
     }
-  }, [userId, weekStart, weekEnd])
+  }, [userId, planStart, planEnd])
 
   async function addPlannedWorkout(date: string, selection: string) {
     if (!selection) return
@@ -269,7 +268,9 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
                 aria-label={`${monthLabel} ${day}${hasActivity ? ', activity' : ', no activity'}`}
               >
                 <span>{day}</span>
-                {hasActivity && <span className="plan-day-tick" aria-hidden="true">✓</span>}
+                <span className="plan-day-tick" aria-hidden="true">
+                  {hasActivity ? '✓' : '\u00a0'}
+                </span>
               </div>
             )
           })}
@@ -279,26 +280,26 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
         {error && <p className="plan-calendar-error" role="alert">{error}</p>}
       </section>
 
-      <section className="plan-week" aria-label="Weekly workout plan">
+      <section className="plan-week" aria-label="Seven-day workout plan">
         <header className="plan-week-header">
           <div>
-            <h2>Weekly plan</h2>
-            <p>{isCurrentWeek ? 'This week' : weekLabel}</p>
+            <h2>{isCurrentPlan ? 'Next 7 days' : '7-day plan'}</h2>
+            <p>{planDateRange}</p>
           </div>
           <div className="plan-week-navigation">
             <button
               type="button"
               className="plan-month-arrow"
-              aria-label="Previous week"
-              onClick={() => setWeekStart((value) => new Date(value.getFullYear(), value.getMonth(), value.getDate() - 7))}
+              aria-label="Previous 7 days"
+              onClick={() => setPlanStart((value) => new Date(value.getFullYear(), value.getMonth(), value.getDate() - 7))}
             >
               ‹
             </button>
             <button
               type="button"
               className="plan-month-arrow"
-              aria-label="Next week"
-              onClick={() => setWeekStart((value) => new Date(value.getFullYear(), value.getMonth(), value.getDate() + 7))}
+              aria-label="Next 7 days"
+              onClick={() => setPlanStart((value) => new Date(value.getFullYear(), value.getMonth(), value.getDate() + 7))}
             >
               ›
             </button>
@@ -307,10 +308,10 @@ export function PlanCalendar({ userId, workouts }: PlanCalendarProps) {
 
         {plansError && <p className="plan-calendar-error" role="alert">{plansError}</p>}
         {plansLoading ? (
-          <p className="plan-calendar-message">Loading weekly plan...</p>
+          <p className="plan-calendar-message">Loading plan...</p>
         ) : (
           <div className="plan-week-days">
-            {weekDays.map((date) => {
+            {planDays.map((date) => {
               const dateKey = localDateKey(date)
               const dayPlans = plannedWorkouts.filter(
                 (item) => item.scheduled_date === dateKey
