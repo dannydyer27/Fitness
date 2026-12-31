@@ -52,6 +52,7 @@ interface WorkoutProgress {
   exercises: Record<string, ExerciseProgress>
   saveAttempted: boolean
   restEndsAt: number | null
+  setRestEndsAt: number | null
   pausedTimer: PausedTimer | null
   timedSide: 'left' | 'right'
 }
@@ -160,6 +161,7 @@ function makeInitialProgress(
     exercises,
     saveAttempted: false,
     restEndsAt: null,
+    setRestEndsAt: null,
     pausedTimer: null,
     timedSide: 'left',
   }
@@ -254,6 +256,10 @@ function loadProgress(
         restEndsAt:
           typeof parsed.restEndsAt === 'number' && Number.isFinite(parsed.restEndsAt)
             ? parsed.restEndsAt
+            : null,
+        setRestEndsAt:
+          typeof parsed.setRestEndsAt === 'number' && Number.isFinite(parsed.setRestEndsAt)
+            ? parsed.setRestEndsAt
             : null,
         pausedTimer:
           isRecord(parsed.pausedTimer) &&
@@ -513,6 +519,8 @@ export function WorkoutLogger({
   const [now, setNow] = useState(initialState.loadedAt)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [finishChoiceOpen, setFinishChoiceOpen] = useState(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [storageError, setStorageError] = useState(initialState.error)
   const [audioError, setAudioError] = useState<string | null>(null)
   const [historyByExercise, setHistoryByExercise] = useState(
@@ -609,6 +617,10 @@ export function WorkoutLogger({
     )
   }, 0)
   const timerNow = progress.pausedAt ?? now
+  const setRestSeconds =
+    progress.setRestEndsAt == null
+      ? null
+      : Math.max(0, Math.ceil((progress.setRestEndsAt - timerNow) / 1000))
   const elapsedSeconds = Math.max(
     0,
     Math.floor((timerNow - progress.startedAt) / 1000)
@@ -876,6 +888,25 @@ export function WorkoutLogger({
     )
   }
 
+  function setRestTimer(seconds: number) {
+    setProgress((current) => ({
+      ...current,
+      setRestEndsAt: Date.now() + seconds * 1000,
+    }))
+  }
+
+  function addRestSeconds(seconds: number) {
+    setProgress((current) => ({
+      ...current,
+      setRestEndsAt:
+        Math.max(Date.now(), current.setRestEndsAt ?? Date.now()) + seconds * 1000,
+    }))
+  }
+
+  function dismissRestTimer() {
+    setProgress((current) => ({ ...current, setRestEndsAt: null }))
+  }
+
   function completeSet(exerciseId: string, setId: string) {
     if (isLocked) return
     const item = activeTemplate.items.find((candidate) => candidate.id === exerciseId)
@@ -936,6 +967,21 @@ export function WorkoutLogger({
       ),
     }))
     const updatedItem = updated.exercises[exerciseId]
+    if (!set.completed) {
+      updated = { ...updated, setRestEndsAt: now + 60_000 }
+    } else {
+      const lastCompleted = updatedItem?.sets
+        .filter((candidate) => candidate.completed && candidate.completedAt)
+        .sort((a, b) =>
+          (b.completedAt ?? '').localeCompare(a.completedAt ?? '')
+        )[0]
+      updated = {
+        ...updated,
+        setRestEndsAt: lastCompleted?.completedAt
+          ? Date.parse(lastCompleted.completedAt) + 60_000
+          : null,
+      }
+    }
     if (updatedItem?.sets.length && updatedItem.sets.every((candidate) => candidate.completed)) {
       const nextId = nextUnfinishedExerciseId(
         activeTemplate.items,
@@ -1206,7 +1252,8 @@ export function WorkoutLogger({
     }
   }
 
-  function finishWorkout() {
+  function saveFromFinish() {
+    setFinishChoiceOpen(false)
     if (progress.saveAttempted) {
       void saveWorkout(progress)
       return
@@ -1419,25 +1466,9 @@ export function WorkoutLogger({
           >
             {isWorkoutPaused ? 'Resume' : 'Pause'}
           </button>
-          <details className="wk-menu">
-            <summary
-              className="wk-icon"
-              aria-label="Workout menu"
-            >
-              ⋯
-            </summary>
-            <div className="wk-menu-list">
-              <button
-                type="button"
-                onClick={() => discardWorkout()}
-              >
-                Discard workout
-              </button>
-            </div>
-          </details>
           <button
             type="button"
-            onClick={finishWorkout}
+            onClick={() => setFinishChoiceOpen(true)}
             disabled={isSaving}
             className="wk-finish"
           >
@@ -1714,6 +1745,96 @@ export function WorkoutLogger({
               ×
             </button>
             {renderExerciseImage(imageItem, true)}
+          </div>
+        </div>
+      )}
+      {finishChoiceOpen && (
+        <div
+          role="presentation"
+          className="wk-dialog-overlay"
+          onClick={() => setFinishChoiceOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="finish-choice-title"
+            className="wk-dialog"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="finish-choice-title">Finish workout</h2>
+            <p>Save your completed sets or discard this workout.</p>
+            <div className="wk-dialog-actions">
+              <button type="button" onClick={saveFromFinish}>
+                Save
+              </button>
+              <button
+                type="button"
+                className="wk-dialog-danger"
+                onClick={() => {
+                  setFinishChoiceOpen(false)
+                  setDiscardConfirmOpen(true)
+                }}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {discardConfirmOpen && (
+        <div role="presentation" className="wk-dialog-overlay">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="discard-confirm-title"
+            aria-describedby="discard-confirm-description"
+            className="wk-dialog"
+          >
+            <h2 id="discard-confirm-title">Are you sure?</h2>
+            <p id="discard-confirm-description">
+              Discard this workout and all unsaved sets?
+            </p>
+            <div className="wk-dialog-actions">
+              <button type="button" onClick={() => setDiscardConfirmOpen(false)}>
+                No
+              </button>
+              <button
+                type="button"
+                className="wk-dialog-danger"
+                onClick={() => {
+                  setDiscardConfirmOpen(false)
+                  discardWorkout(true)
+                }}
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {setRestSeconds != null && (
+        <div className="wk-rest-footer" role="timer" aria-live="polite">
+          <div className="wk-rest-main">
+            <span className="wk-rest-label">Rest timer</span>
+            <span className="wk-rest-time">{formatTime(setRestSeconds)}</span>
+          </div>
+          <div className="wk-rest-controls">
+            {[60, 90, 120].map((seconds) => (
+              <button
+                key={seconds}
+                type="button"
+                className={seconds === 60 ? 'is-default' : ''}
+                onClick={() => setRestTimer(seconds)}
+              >
+                {seconds}s
+              </button>
+            ))}
+            <button type="button" onClick={() => addRestSeconds(15)}>
+              +15s
+            </button>
+            <button type="button" onClick={dismissRestTimer}>
+              {setRestSeconds === 0 ? 'Done' : 'Dismiss'}
+            </button>
           </div>
         </div>
       )}

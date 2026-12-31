@@ -505,6 +505,121 @@
   font-weight: 600 !important;
 }
 
+.wk-rest-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  width: min(100%, 504px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid #d9d6e3;
+  background: var(--wk-panel);
+  box-shadow: 0 -8px 24px rgb(22 19 43 / 12%);
+  transform: translateX(-50%);
+}
+
+.wk-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 70%);
+}
+
+.wk-dialog {
+  width: min(100%, 360px);
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--wk-panel);
+  box-shadow: 0 18px 50px rgb(15 23 42 / 35%);
+}
+
+.wk-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.wk-dialog p {
+  margin: 8px 0 0;
+  color: var(--wk-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.wk-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.wk-dialog-actions button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--wk-field);
+  color: var(--wk-accent-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.wk-dialog-actions .wk-dialog-danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+.wk-rest-main {
+  display: flex;
+  min-width: 82px;
+  flex-direction: column;
+}
+
+.wk-rest-label {
+  color: var(--wk-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.wk-rest-time {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.wk-rest-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.wk-rest-controls button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--wk-field);
+  color: var(--wk-accent-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wk-rest-controls button.is-default {
+  background: var(--wk-accent);
+  color: #fff;
+}
+
 .wk-image-overlay {
   position: fixed;
   inset: 0;

@@ -73,26 +73,24 @@
   font-weight: 700;
   cursor: pointer;
 }
-.fx-workout-list { display: flex; flex-direction: column; gap: 10px; }
+.fx-workout-list { display: flex; flex-direction: column; gap: 8px; }
 .fx-workout-card {
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid #e6e4ee;
-  border-radius: 16px;
+  border-radius: 14px;
   background: #fff;
+  cursor: pointer;
 }
+.fx-workout-card:hover { border-color: #d3cfdd; background: #fcfbfd; }
+.fx-workout-card:active { background: #f5f4f8; }
 .fx-workout-card-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .fx-workout-title {
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   color: #16132b;
-  font: inherit;
-  font-size: 17px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 20px;
   font-weight: 750;
   text-align: left;
-  cursor: pointer;
 }
 .fx-workout-duration { flex: none; color: #5a566e; font-size: 13px; font-weight: 600; }
 .fx-exercise-box {
@@ -106,6 +104,13 @@
 .fx-exercise + .fx-exercise { border-top: 1px solid #e6e4ee; }
 .fx-exercise-name { min-width: 0; font-size: 14px; font-weight: 600; }
 .fx-exercise-target { flex: none; color: #5a566e; font-size: 12px; text-align: right; }
+.fx-exercise-names {
+  margin: 0;
+  color: #5a566e;
+  font-size: 12px;
+  line-height: 17px;
+}
+.fx-workout-card .fx-exercise-box { margin-top: 6px; padding: 5px 8px; }
 .fx-exercise-empty { margin: 0; color: #5a566e; font-size: 13px; }
 .fx-section-title { margin: 4px 0 -6px; font-size: 15px; line-height: 20px; font-weight: 700; }
 .fx-start {
@@ -122,7 +127,7 @@
 }
 .fx-start:active { background: #ea580c; }
 .fx-back:focus-visible,
-.fx-workout-title:focus-visible,
+.fx-workout-card:focus-visible,
 .fx-start:focus-visible { outline: 3px solid #16132b; outline-offset: 2px; }
 
 .fx-recent { list-style: none; margin: 0; padding: 0; }

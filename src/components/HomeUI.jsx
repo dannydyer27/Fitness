@@ -123,9 +123,17 @@ function workoutDuration(items = []) {
   return `~${Math.max(1, Math.ceil(totalSeconds / 60))} min`
 }
 
-function ExerciseList({ items = [] }) {
+function ExerciseList({ items = [], namesOnly = false }) {
   if (items.length === 0) {
     return <p className="fx-exercise-empty">No exercises added yet.</p>
+  }
+
+  if (namesOnly) {
+    return (
+      <p className="fx-exercise-names">
+        {items.map((item) => item.exercise?.name ?? 'Exercise').join(' · ')}
+      </p>
+    )
   }
 
   return (
@@ -189,21 +197,27 @@ export function HomeContent({ workouts = [], recent = [], onStart }) {
             {workouts
               .filter((workout) => workout.category === selectedCategory)
               .map((workout) => (
-                <article key={workout.id} className="fx-workout-card">
+                <article
+                  key={workout.id}
+                  className="fx-workout-card"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedWorkoutId(workout.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      setSelectedWorkoutId(workout.id)
+                    }
+                  }}
+                >
                   <div className="fx-workout-card-header">
-                    <button
-                      type="button"
-                      className="fx-workout-title"
-                      onClick={() => setSelectedWorkoutId(workout.id)}
-                    >
-                      {workout.title}
-                    </button>
+                    <span className="fx-workout-title">{workout.title}</span>
                     <span className="fx-workout-duration">
                       {workoutDuration(workout.items) ?? '—'}
                     </span>
                   </div>
                   <div className="fx-exercise-box">
-                    <ExerciseList items={workout.items} />
+                    <ExerciseList items={workout.items} namesOnly />
                   </div>
                 </article>
               ))}
