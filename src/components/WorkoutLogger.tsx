@@ -113,7 +113,12 @@ function plannedSetCount(item: WorkoutExercise) {
   return Math.max(1, item.target_sets ?? 1)
 }
 
-function defaultSet(item: WorkoutExercise, category: WorkoutCategory, weight = 0): WorkoutSet {
+function defaultSet(
+  item: WorkoutExercise,
+  category: WorkoutCategory,
+  weight = 0,
+  reps?: number | null
+): WorkoutSet {
   const timed = isTimed(item, category)
   const target = parseTargetNumber(item.target_reps)
   const seconds = item.duration_seconds ?? (timed ? target ?? 0 : 0)
@@ -121,7 +126,7 @@ function defaultSet(item: WorkoutExercise, category: WorkoutCategory, weight = 0
   return {
     id: crypto.randomUUID(),
     weightKg: String(weight),
-    reps: timed ? '' : String(target ?? 0),
+    reps: timed ? '' : String(reps ?? target ?? 0),
     seconds: String(Math.max(0, seconds)),
     completed: false,
     completedAt: null,
@@ -778,6 +783,10 @@ export function WorkoutLogger({
                       isStrength && latest.weight_kg != null
                         ? String(latest.weight_kg)
                         : set.weightKg,
+                    reps:
+                      isStrength && latest.reps != null
+                        ? String(latest.reps)
+                        : set.reps,
                   }
             ),
           }
@@ -1072,15 +1081,15 @@ export function WorkoutLogger({
 
   function resetExercise(item: WorkoutExercise) {
     if (isLocked) return
-    const previousWeight =
-      historyByExercise.get(item.exercise_id)?.logs.find((log) => log.weight_kg != null)
-        ?.weight_kg ?? 0
+    const logs = historyByExercise.get(item.exercise_id)?.logs
+    const previousWeight = logs?.find((log) => log.weight_kg != null)?.weight_kg ?? 0
+    const previousReps = logs?.find((log) => log.reps != null)?.reps
     setProgress((current) => {
       const resetProgress =
         current.currentExerciseId === item.id ? clearTimedState(current) : current
       return updateExercise(resetProgress, item.id, () => ({
         sets: Array.from({ length: plannedSetCount(item) }, () =>
-          defaultSet(item, activeTemplate.category, previousWeight)
+          defaultSet(item, activeTemplate.category, previousWeight, previousReps)
         ),
         skipped: false,
       }))
@@ -1316,11 +1325,23 @@ export function WorkoutLogger({
         return result != null && result >= target && (log.weight_kg ?? 0) > 0
       })
     if (isStrength) {
-      if (hitTarget) return 'You hit every set last time. Try +2.5 kg.'
       const lastWeight = logs.find((log) => log.weight_kg != null)?.weight_kg
-      return lastWeight == null
-        ? 'Repeat your last performance.'
-        : `Repeat last weight: ${lastWeight} kg.`
+      const lastReps = logs.find((log) => log.reps != null)?.reps
+      const lastPerformance = [
+        lastWeight == null ? null : `${lastWeight} kg`,
+        lastReps == null ? null : `${lastReps} reps`,
+      ]
+        .filter((value): value is string => value != null)
+        .join(' × ')
+      if (hitTarget) {
+        return lastPerformance
+          ? `Last: ${lastPerformance}. You hit every set. Try +2.5 kg.`
+          : 'You hit every set last time. Try +2.5 kg.'
+      }
+      if (lastWeight == null && lastReps == null) return 'Repeat your last performance.'
+      if (lastWeight == null) return `Repeat last reps: ${lastReps} reps.`
+      if (lastReps == null) return `Repeat last weight: ${lastWeight} kg.`
+      return `Repeat last: ${lastWeight} kg × ${lastReps} reps.`
     }
 
     const lastSet = logs[0]

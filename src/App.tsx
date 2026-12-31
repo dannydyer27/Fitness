@@ -287,7 +287,7 @@ export default function App() {
           .limit(50),
         supabase
           .from('workout_logs')
-          .select('id, workout_id, completed_at')
+          .select('id, workout_id, session_id, completed_at')
           .eq('user_id', userId)
           .order('completed_at', { ascending: false })
           .limit(200),
@@ -296,8 +296,11 @@ export default function App() {
       if (!active) return
 
       const items: RecentWorkout[] = []
+      const sessionRows = sessionsRes.data ?? []
+      const sessionsById = new Map(sessionRows.map((row) => [row.id, row]))
+      const matchedSessionIds = new Set<string>()
       if (!sessionsRes.error) {
-        for (const row of sessionsRes.data ?? []) {
+        for (const row of sessionRows) {
           items.push({
             id: `session-${row.id}`,
             title: row.workout_title,
@@ -326,28 +329,46 @@ export default function App() {
       if (!logsRes.error) {
         const groupedLogs = new Map<
           string,
-          { workoutId: string | null; completedAt: string }
+          { workoutId: string | null; sessionId: string | null; completedAt: string }
         >()
         for (const row of logsRes.data ?? []) {
           const day = localDateKey(row.completed_at)
-          const key = `${day}::${row.workout_id ?? 'freestyle'}`
+          const key = row.session_id
+            ? `session:${row.session_id}`
+            : `${day}::${row.workout_id ?? 'freestyle'}`
           if (!groupedLogs.has(key)) {
             groupedLogs.set(key, {
               workoutId: row.workout_id,
+              sessionId: row.session_id,
               completedAt: row.completed_at,
             })
           }
         }
 
         for (const [key, row] of groupedLogs) {
+          const day = localDateKey(row.completedAt)
+          const matchingSessions = sessionRows.filter(
+            (session) =>
+              session.workout_id === row.workoutId &&
+              localDateKey(session.completed_at) === day
+          )
+          const session = row.sessionId
+            ? sessionsById.get(row.sessionId)
+            : matchingSessions.length === 1
+              ? matchingSessions[0]
+              : undefined
+          if (session) matchedSessionIds.add(session.id)
+          const category = session?.category ?? 'Strength'
           items.push({
             id: `strength-${key}`,
-            title: row.workoutId
-              ? workouts.find((workout) => workout.id === row.workoutId)?.title ??
-                'Workout Session'
-              : 'Freestyle Session',
-            category: 'Strength',
-            toneCategory: 'Strength',
+            title:
+              session?.workout_title ??
+              (row.workoutId
+                ? workouts.find((workout) => workout.id === row.workoutId)?.title ??
+                  'Workout Session'
+                : 'Freestyle Session'),
+            category,
+            toneCategory: category,
             completedAt: row.completedAt,
           })
         }
@@ -355,6 +376,10 @@ export default function App() {
 
       setRecentWorkouts(
         items
+          .filter((item) => {
+            if (!item.id.startsWith('session-')) return true
+            return !matchedSessionIds.has(item.id.slice('session-'.length))
+          })
           .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
           .slice(0, 3)
       )
